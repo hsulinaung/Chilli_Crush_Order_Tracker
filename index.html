@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#e11d48" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Chili Crush" />
+  <title>Chili Crush — Order &amp; Stock Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="gingham-strip" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Backdrop for mobile drawer sidebar -->
+    <div class="sidebar-backdrop hidden" id="sidebarBackdrop" aria-hidden="true"></div>
+
+    <!-- SIDEBAR NAVIGATION (Fixed left on desktop, slide-out drawer on phone) -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar-top">
+        <div class="brand">
+          <button class="poster-thumb-btn" id="openPosterBtn" type="button" title="View Chili Crush menu poster">
+            <img src="assets/poster.jpg" alt="Chili Crush Poster" class="poster-thumb" />
+          </button>
+          <div class="brand-text">
+            <h1>Chili Crush</h1>
+            <p class="tagline">Fun Fair Tracker</p>
+          </div>
+        </div>
+        <button class="icon-close sidebar-close-btn" id="closeSidebarBtn" type="button" aria-label="Close menu">✕</button>
+      </div>
+
+      <nav class="side-nav" role="tablist">
+        <button class="nav-item active" role="tab" aria-selected="true" data-tab="ticket" type="button">
+          <span class="nav-icon" aria-hidden="true">🎟️</span>
+          <span class="nav-label">Ticket Buyers</span>
+          <span class="nav-count" id="sideTicketLeft">0</span>
+        </button>
+
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="walkin" type="button">
+          <span class="nav-icon" aria-hidden="true">🚶</span>
+          <span class="nav-label">Walk-in Sales</span>
+          <span class="nav-count" id="sideWalkinLeft">0</span>
+        </button>
+
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="dashboard" type="button">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span class="nav-label">Stock &amp; Income</span>
+        </button>
+
+        <button class="nav-item" role="tab" aria-selected="false" data-tab="history" type="button">
+          <span class="nav-icon" aria-hidden="true">🧾</span>
+          <span class="nav-label">History &amp; Backup</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-summary">
+        <div class="side-stat">
+          <span>Physical Noodles</span>
+          <strong id="sidePhysicalNoodles">0</strong>
+        </div>
+        <div class="side-stat">
+          <span>Physical Cola</span>
+          <strong id="sidePhysicalCola">0</strong>
+        </div>
+        <div class="side-stat accent">
+          <span>Walk-in Income</span>
+          <strong id="sideWalkinIncome">0 Ks</strong>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="btn btn-primary btn-block btn-sm" id="openSetupBtn" type="button">📦 Stock &amp; Tickets</button>
+        <button class="btn btn-soft btn-block btn-sm" id="sideRestockBtn" type="button">➕ Restock</button>
+        <div class="sidebar-meta-row">
+          <div class="save-indicator" id="saveIndicator" title="Auto-saved in this browser">
+            <span class="save-dot"></span>
+            <span id="saveIndicatorText">Saved</span>
+          </div>
+          <button class="btn btn-ghost btn-xs" id="soundToggleBtn" type="button" title="Toggle STOP alert sound">
+            <span id="soundIcon">🔔</span>
+            <span id="soundLabel">Alert On</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT AREA -->
+    <div class="main-col">
+      <!-- Slim Mobile/Desktop Topbar -->
+      <header class="topbar">
+        <button class="menu-btn" id="openSidebarBtn" type="button" aria-label="Open menu">
+          <span aria-hidden="true">☰</span>
+        </button>
+        <div class="topbar-title-wrap">
+          <h2 class="topbar-title" id="topbarTitle">Ticket Buyers</h2>
+          <p class="topbar-sub" id="topbarSub">Pre-paid · Tap after bowl is prepared</p>
+        </div>
+        <div class="topbar-right">
+          <span class="next-pill" id="topbarNextOrder">#001</span>
+          <button class="btn btn-soft btn-xs topbar-undo" id="undoLastBtn" type="button" disabled title="Undo last recorded order">
+            ↩️ <span id="undoLastText">Undo</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Global Stop / Low Stock Alert Banner -->
+      <div class="alert-bar hidden" id="alertBar" role="alert" aria-live="assertive"></div>
+
+      <main class="content">
+        <!-- TAB 1: TICKET BUYERS -->
+        <section class="tab-panel active" id="tab-ticket" role="tabpanel">
+          <div class="kpi-row four">
+            <div class="kpi-card">
+              <span class="kpi-label">Set 1 Left</span>
+              <strong class="kpi-value ticket-color" id="tkSet1Left">0</strong>
+              <span class="kpi-sub" id="tkSet1DoneSub">0 done</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Set 2 Left</span>
+              <strong class="kpi-value ticket-color" id="tkSet2Left">0</strong>
+              <span class="kpi-sub" id="tkSet2DoneSub">0 done</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Total Tickets Left</span>
+              <strong class="kpi-value" id="tkTotalLeft">0</strong>
+              <span class="kpi-sub" id="tkTotalDoneSub">0 redeemed</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Stock Left</span>
+              <strong class="kpi-value" id="tkPhysicalNoodles">0</strong>
+              <span class="kpi-sub" id="tkFlavorSub">🌶️ 0 · 🧀 0 · 🥤 0</span>
+            </div>
+          </div>
+
+          <section class="card panel-card ticket-panel-accent">
+            <div class="card-header">
+              <div>
+                <h3>Tap After Preparing — Ticket Order</h3>
+                <p class="card-sub">Removes 1 ticket left &amp; 1 stock. <strong>Does not</strong> add to income.</p>
+              </div>
+              <button class="btn btn-ghost btn-xs" id="toggleTicketDetailBtn" type="button" aria-expanded="false">
+                + Qty / Note / Cola Upgrade
+              </button>
+            </div>
+
+            <div class="tap-grid">
+              <button type="button" class="tap-btn ticket-tap" data-quick-source="ticket" data-quick-set="set1" data-quick-flavor="spicy">
+                <div class="tap-top">
+                  <span class="tap-set">Set 1 · Noodle</span>
+                  <span class="tap-action">−1 Ticket</span>
+                </div>
+                <div class="tap-flavor">🌶️ Spicy</div>
+                <div class="tap-meta">
+                  <span id="meta-ticket-set1-spicy">0 sold</span>
+                  <span class="tap-stock" id="stk-ticket-set1-spicy">Stock: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn ticket-tap" data-quick-source="ticket" data-quick-set="set1" data-quick-flavor="cheese">
+                <div class="tap-top">
+                  <span class="tap-set">Set 1 · Noodle</span>
+                  <span class="tap-action">−1 Ticket</span>
+                </div>
+                <div class="tap-flavor">🧀 Cheese Spicy</div>
+                <div class="tap-meta">
+                  <span id="meta-ticket-set1-cheese">0 sold</span>
+                  <span class="tap-stock" id="stk-ticket-set1-cheese">Stock: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn ticket-tap set2" data-quick-source="ticket" data-quick-set="set2" data-quick-flavor="spicy">
+                <div class="tap-top">
+                  <span class="tap-set">Set 2 · + Cola</span>
+                  <span class="tap-action">−1 Ticket</span>
+                </div>
+                <div class="tap-flavor">🌶️ Spicy + 🥤</div>
+                <div class="tap-meta">
+                  <span id="meta-ticket-set2-spicy">0 sold</span>
+                  <span class="tap-stock" id="stk-ticket-set2-spicy">Stock: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn ticket-tap set2" data-quick-source="ticket" data-quick-set="set2" data-quick-flavor="cheese">
+                <div class="tap-top">
+                  <span class="tap-set">Set 2 · + Cola</span>
+                  <span class="tap-action">−1 Ticket</span>
+                </div>
+                <div class="tap-flavor">🧀 Cheese + 🥤</div>
+                <div class="tap-meta">
+                  <span id="meta-ticket-set2-cheese">0 sold</span>
+                  <span class="tap-stock" id="stk-ticket-set2-cheese">Stock: 0</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Collapsible custom ticket form -->
+            <form class="inline-detail hidden" id="ticketDetailForm" novalidate>
+              <div class="detail-row">
+                <div class="form-group">
+                  <label class="form-label" for="tkSetSelect">Set</label>
+                  <select id="tkSetSelect" class="input input-sm">
+                    <option value="set1">Set 1 (Noodle)</option>
+                    <option value="set2">Set 2 (+ Cola)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="tkFlavorSelect">Flavor</label>
+                  <select id="tkFlavorSelect" class="input input-sm">
+                    <option value="spicy">Spicy</option>
+                    <option value="cheese">Cheese Spicy</option>
+                  </select>
+                </div>
+                <div class="form-group qty-group">
+                  <label class="form-label" for="tkQtyInput">Qty</label>
+                  <input type="number" id="tkQtyInput" class="input input-sm" min="1" max="50" value="1" inputmode="numeric" />
+                </div>
+                <div class="form-group flex-1">
+                  <label class="form-label" for="tkNoteInput">Note <span class="opt">(optional)</span></label>
+                  <input type="text" id="tkNoteInput" class="input input-sm" placeholder="Less spicy, no egg…" maxlength="80" />
+                </div>
+              </div>
+              <div class="upgrade-box" id="tkUpgradeWrap">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="tkUpgradeColaCheck" />
+                  <span>
+                    <strong>Add Cold Cola (+1,000 Ks)</strong>
+                    <small>Counts in Walk-in Income &amp; uses 1 Cola from walk-in stock</small>
+                  </span>
+                </label>
+              </div>
+              <div class="detail-pay hidden" id="tkUpgradePayWrap">
+                <label class="form-label" for="tkPaySelect">Upgrade Payment</label>
+                <select id="tkPaySelect" class="input input-sm select-sm">
+                  <option value="cash">Cash</option>
+                  <option value="kpay">KPay</option>
+                  <option value="wave">WavePay</option>
+                </select>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Add Ticket Order</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent Ticket Orders</h3>
+                <p class="card-sub" id="ticketRecentCount">0 orders recorded</p>
+              </div>
+            </div>
+            <div class="recent-list" id="ticketRecentList"></div>
+          </section>
+        </section>
+
+        <!-- TAB 2: WALK-IN SALES -->
+        <section class="tab-panel" id="tab-walkin" role="tabpanel">
+          <div class="kpi-row four">
+            <div class="kpi-card" id="wkNoodlesCard">
+              <span class="kpi-label">Can Sell (Noodles)</span>
+              <strong class="kpi-value walkin-color" id="wkCanSellNoodles">0</strong>
+              <span class="kpi-sub" id="wkCanSellNoodlesSub">Safe for walk-ins</span>
+            </div>
+            <div class="kpi-card" id="wkColaCard">
+              <span class="kpi-label">Can Sell (Cola)</span>
+              <strong class="kpi-value" id="wkCanSellCola">0</strong>
+              <span class="kpi-sub" id="wkCanSellColaSub">For Set 2 walk-ins</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Walk-ins Sold</span>
+              <strong class="kpi-value" id="wkSoldTotal">0</strong>
+              <span class="kpi-sub" id="wkSoldSplitSub">Set 1: 0 · Set 2: 0</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Walk-in Income</span>
+              <strong class="kpi-value chili-color" id="wkIncomeTotal">0 Ks</strong>
+              <span class="kpi-sub">At-stall sales only</span>
+            </div>
+          </div>
+
+          <section class="card panel-card walkin-panel-accent" id="walkinCard">
+            <div class="card-header">
+              <div>
+                <h3>Tap After Preparing — Walk-in Sale</h3>
+                <p class="card-sub">Adds to Walk-in Income &amp; removes 1 stock.</p>
+              </div>
+              <div class="header-right-stack">
+                <div class="pay-mini-row" id="quickPayToggle" role="group" aria-label="Payment method">
+                  <button type="button" class="pay-pill active" data-qpay="cash">Cash</button>
+                  <button type="button" class="pay-pill" data-qpay="kpay">KPay</button>
+                  <button type="button" class="pay-pill" data-qpay="wave">Wave</button>
+                </div>
+                <button class="btn btn-ghost btn-xs" id="toggleWalkinDetailBtn" type="button" aria-expanded="false">
+                  + Qty / Note
+                </button>
+              </div>
+            </div>
+
+            <!-- Lock Banner when remaining tickets == remaining stock -->
+            <div class="walkin-lock-banner hidden" id="walkinLockBanner">
+              <div>
+                <strong id="walkinLockTitle">🛑 STOP WALK-INS!</strong>
+                <span id="walkinLockMsg">Remaining noodles match remaining tickets. Save them for ticket buyers!</span>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs override-btn" id="toggleOverrideBtn">Unlock Override</button>
+            </div>
+
+            <div class="tap-grid">
+              <button type="button" class="tap-btn walkin-tap" data-quick-source="walkin" data-quick-set="set1" data-quick-flavor="spicy">
+                <div class="tap-top">
+                  <span class="tap-set">Set 1 · Noodle</span>
+                  <span class="tap-price" id="price-walkin-set1-a">5,000 Ks</span>
+                </div>
+                <div class="tap-flavor">🌶️ Spicy</div>
+                <div class="tap-meta">
+                  <span id="meta-walkin-set1-spicy">0 sold</span>
+                  <span class="tap-stock" id="stk-walkin-set1-spicy">Can sell: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn walkin-tap" data-quick-source="walkin" data-quick-set="set1" data-quick-flavor="cheese">
+                <div class="tap-top">
+                  <span class="tap-set">Set 1 · Noodle</span>
+                  <span class="tap-price" id="price-walkin-set1-b">5,000 Ks</span>
+                </div>
+                <div class="tap-flavor">🧀 Cheese Spicy</div>
+                <div class="tap-meta">
+                  <span id="meta-walkin-set1-cheese">0 sold</span>
+                  <span class="tap-stock" id="stk-walkin-set1-cheese">Can sell: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn walkin-tap set2" data-quick-source="walkin" data-quick-set="set2" data-quick-flavor="spicy">
+                <div class="tap-top">
+                  <span class="tap-set">Set 2 · + Cola</span>
+                  <span class="tap-price" id="price-walkin-set2-a">6,000 Ks</span>
+                </div>
+                <div class="tap-flavor">🌶️ Spicy + 🥤</div>
+                <div class="tap-meta">
+                  <span id="meta-walkin-set2-spicy">0 sold</span>
+                  <span class="tap-stock" id="stk-walkin-set2-spicy">Can sell: 0</span>
+                </div>
+              </button>
+
+              <button type="button" class="tap-btn walkin-tap set2" data-quick-source="walkin" data-quick-set="set2" data-quick-flavor="cheese">
+                <div class="tap-top">
+                  <span class="tap-set">Set 2 · + Cola</span>
+                  <span class="tap-price" id="price-walkin-set2-b">6,000 Ks</span>
+                </div>
+                <div class="tap-flavor">🧀 Cheese + 🥤</div>
+                <div class="tap-meta">
+                  <span id="meta-walkin-set2-cheese">0 sold</span>
+                  <span class="tap-stock" id="stk-walkin-set2-cheese">Can sell: 0</span>
+                </div>
+              </button>
+            </div>
+
+            <!-- Collapsible custom walk-in form -->
+            <form class="inline-detail hidden" id="walkinDetailForm" novalidate>
+              <div class="detail-row">
+                <div class="form-group">
+                  <label class="form-label" for="wkSetSelect">Set</label>
+                  <select id="wkSetSelect" class="input input-sm">
+                    <option value="set1">Set 1 (Noodle)</option>
+                    <option value="set2">Set 2 (+ Cola)</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="wkFlavorSelect">Flavor</label>
+                  <select id="wkFlavorSelect" class="input input-sm">
+                    <option value="spicy">Spicy</option>
+                    <option value="cheese">Cheese Spicy</option>
+                  </select>
+                </div>
+                <div class="form-group qty-group">
+                  <label class="form-label" for="wkQtyInput">Qty</label>
+                  <input type="number" id="wkQtyInput" class="input input-sm" min="1" max="50" value="1" inputmode="numeric" />
+                </div>
+                <div class="form-group flex-1">
+                  <label class="form-label" for="wkNoteInput">Note <span class="opt">(optional)</span></label>
+                  <input type="text" id="wkNoteInput" class="input input-sm" placeholder="Less spicy, no egg…" maxlength="80" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Add Walk-in Sale</button>
+            </form>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3>Recent Walk-in Sales</h3>
+                <p class="card-sub" id="walkinRecentCount">0 orders recorded</p>
+              </div>
+            </div>
+            <div class="recent-list" id="walkinRecentList"></div>
+          </section>
+        </section>
+
+        <!-- TAB 3: STOCK & INCOME -->
+        <section class="tab-panel" id="tab-dashboard" role="tabpanel">
+          <div class="dashboard-grid">
+            <div class="card span-2">
+              <div class="card-header">
+                <div>
+                  <h3>How Much More Can We Sell to Walk-ins?</h3>
+                  <p class="card-sub">When <strong>Tickets Left = Stock Left</strong>, stop walk-ins so ticket buyers are protected.</p>
+                </div>
+                <div class="header-btn-group">
+                  <button class="btn btn-soft btn-sm" id="dashRestockBtn" type="button">➕ Restock</button>
+                  <button class="btn btn-primary btn-sm" id="dashSetupBtn" type="button">Edit Stock &amp; Tickets</button>
+                </div>
+              </div>
+
+              <div class="availability-grid">
+                <div class="avail-box" id="availNoodlesBox">
+                  <div class="avail-top">
+                    <span class="avail-title">🍜 Noodles for Walk-ins</span>
+                    <span class="status-badge" id="availNoodlesBadge">Safe to Sell</span>
+                  </div>
+                  <div class="avail-big" id="availNoodlesVal">0</div>
+                  <div class="avail-formula" id="availNoodlesFormula">0 physical − 0 tickets left</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="availNoodlesBar" style="width:0%"></div>
+                  </div>
+                </div>
+
+                <div class="avail-box" id="availColaBox">
+                  <div class="avail-top">
+                    <span class="avail-title">🥤 Cola for Walk-ins</span>
+                    <span class="status-badge" id="availColaBadge">Safe to Sell</span>
+                  </div>
+                  <div class="avail-big" id="availColaVal">0</div>
+                  <div class="avail-formula" id="availColaFormula">0 physical − 0 Set 2 tickets left</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="availColaBar" style="width:0%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Physical Stock Left</h3>
+              </div>
+              <div class="stock-rows">
+                <div class="stock-row">
+                  <div>
+                    <strong>🌶️ Spicy Noodles</strong>
+                    <small id="statSpicyMeta">Total: 0 · Used: 0</small>
+                  </div>
+                  <span class="stock-num" id="statSpicyLeft">0</span>
+                </div>
+                <div class="progress-track sm"><div class="progress-fill fill-spicy" id="barSpicy"></div></div>
+
+                <div class="stock-row">
+                  <div>
+                    <strong>🧀 Cheese Spicy Noodles</strong>
+                    <small id="statCheeseMeta">Total: 0 · Used: 0</small>
+                  </div>
+                  <span class="stock-num" id="statCheeseLeft">0</span>
+                </div>
+                <div class="progress-track sm"><div class="progress-fill fill-cheese" id="barCheese"></div></div>
+
+                <div class="stock-row">
+                  <div>
+                    <strong>🥤 Cold Cola</strong>
+                    <small id="statColaMeta">Total: 0 · Used: 0</small>
+                  </div>
+                  <span class="stock-num" id="statColaLeft">0</span>
+                </div>
+                <div class="progress-track sm"><div class="progress-fill fill-cola" id="barCola"></div></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Tickets Left vs Sold</h3>
+              </div>
+              <div class="ticket-stats">
+                <div class="ticket-stat-card">
+                  <div class="ts-top">
+                    <span><strong>Set 1 Tickets</strong></span>
+                    <span class="ts-count" id="tsSet1Count">0 / 0 done</span>
+                  </div>
+                  <div class="progress-track sm"><div class="progress-fill fill-ticket" id="tsSet1Bar"></div></div>
+                  <small class="ts-left" id="tsSet1Left">0 left to come</small>
+                </div>
+
+                <div class="ticket-stat-card">
+                  <div class="ts-top">
+                    <span><strong>Set 2 Tickets</strong> (with Cola)</span>
+                    <span class="ts-count" id="tsSet2Count">0 / 0 done</span>
+                  </div>
+                  <div class="progress-track sm"><div class="progress-fill fill-cola" id="tsSet2Bar"></div></div>
+                  <small class="ts-left" id="tsSet2Left">0 left to come</small>
+                </div>
+
+                <div class="ticket-stat-card">
+                  <div class="ts-top">
+                    <span><strong>Total Sold (All)</strong></span>
+                    <span class="ts-count" id="tsTotalSoldBreakdown">0 Ticket · 0 Walk-in</span>
+                  </div>
+                  <small class="ts-left" id="tsFlavorSplit">Spicy: 0 · Cheese: 0 · Cola used: 0</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="card span-2">
+              <div class="card-header">
+                <div>
+                  <h3>Walk-in Income</h3>
+                  <p class="card-sub">Counts walk-in sales only. Pre-sold ticket money is already collected and excluded.</p>
+                </div>
+                <button class="btn btn-soft btn-sm" id="printReportBtn" type="button">🖨️ Print Summary</button>
+              </div>
+
+              <div class="revenue-grid">
+                <div class="rev-tile grand">
+                  <span class="rev-label">Total Walk-in Income</span>
+                  <strong class="rev-val" id="revGrand">0 Ks</strong>
+                  <span class="rev-sub" id="revWalkinSub">0 walk-in bowls sold</span>
+                </div>
+                <div class="rev-tile">
+                  <span class="rev-label">Set 1 / Set 2 Income</span>
+                  <strong class="rev-val" id="revWalkinSplit">0 Ks / 0 Ks</strong>
+                  <span class="rev-sub" id="revWalkinQtySplit">Set 1: 0 · Set 2: 0</span>
+                </div>
+                <div class="rev-tile">
+                  <span class="rev-label">Ticket Cola Upgrades</span>
+                  <strong class="rev-val" id="revUpgrades">0 Ks</strong>
+                  <span class="rev-sub" id="revUpgradesSub">0 extra Colas (+1,000 Ks)</span>
+                </div>
+              </div>
+
+              <div class="payment-breakdown" id="paymentBreakdown"></div>
+              <p class="income-footnote" id="incomeFootnote"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: HISTORY & BACKUP -->
+        <section class="tab-panel" id="tab-history" role="tabpanel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Order History</h3>
+                <p class="card-sub">Undone/voided orders remain logged so order numbers never reset.</p>
+              </div>
+              <div class="header-btn-group">
+                <button class="btn btn-soft btn-sm" id="exportCsvBtn" type="button">Export CSV</button>
+                <button class="btn btn-soft btn-sm" id="exportJsonBtn" type="button">Backup JSON</button>
+                <label class="btn btn-soft btn-sm file-btn">
+                  Restore JSON
+                  <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
+                </label>
+              </div>
+            </div>
+
+            <div class="history-tools">
+              <input type="search" id="historySearch" class="input input-sm" placeholder="Search order #, note…" />
+              <select id="historyFilter" class="input input-sm select-sm">
+                <option value="all">All Orders</option>
+                <option value="ticket">Ticket Only</option>
+                <option value="walkin">Walk-in Only</option>
+                <option value="void">Voided Only</option>
+              </select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Time</th>
+                    <th>Type</th>
+                    <th>Item</th>
+                    <th>Qty</th>
+                    <th>Note</th>
+                    <th>Payment</th>
+                    <th>Income</th>
+                    <th>Status</th>
+                    <th class="no-print">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="historyTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="history-bottom-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Restock History</h3>
+                <button class="btn btn-soft btn-xs" id="historyRestockBtn" type="button">➕ Restock</button>
+              </div>
+              <div id="restockLogList" class="restock-log"></div>
+            </div>
+
+            <div class="card danger-card">
+              <div class="card-header">
+                <h3>Safety &amp; Reset</h3>
+              </div>
+              <p class="card-sub">
+                Order numbers are locked in browser storage so refreshing or closing never resets back to #001.
+              </p>
+              <div class="danger-info">
+                <div>Next Order #: <strong id="safetyNextOrder">#001</strong></div>
+                <div>Last Saved: <strong id="safetyLastSaved">—</strong></div>
+                <div>Total Records: <strong id="safetyRecordCount">0</strong></div>
+              </div>
+              <button class="btn btn-danger btn-sm" id="resetAllBtn" type="button">Reset Event Data</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL: STOP WALK-INS ALERT -->
+  <div class="modal-backdrop hidden" id="stopWalkinModal" role="alertdialog" aria-modal="true" aria-labelledby="stopModalTitle">
+    <div class="modal modal-stop">
+      <div class="stop-icon" aria-hidden="true">🛑</div>
+      <h2 id="stopModalTitle">STOP SELLING TO WALK-INS!</h2>
+      <p class="stop-message" id="stopModalMessage"></p>
+      <div class="stop-stats" id="stopModalStats"></div>
+      <button type="button" class="btn btn-danger btn-lg btn-block" data-close="stopWalkinModal">
+        Got It — Tickets Only Now
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: Stock & Pre-sold Tickets Setup -->
+  <div class="modal-backdrop hidden" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="setupModalTitle">Stock &amp; Pre-sold Tickets</h2>
+        <button class="icon-close" data-close="setupModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="setupForm">
+        <p class="modal-desc">Enter your starting noodles/cola and total tickets already sold. Remaining counts update automatically.</p>
+
+        <h3 class="modal-section-title">Starting Stock</h3>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="initSpicy">🌶️ Spicy</label>
+            <input type="number" id="initSpicy" class="input" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="initCheese">🧀 Cheese</label>
+            <input type="number" id="initCheese" class="input" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="initCola">🥤 Cola</label>
+            <input type="number" id="initCola" class="input" min="0" required />
+          </div>
+        </div>
+
+        <h3 class="modal-section-title">Tickets Sold (Reserved)</h3>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ticketsSet1">Set 1 Tickets Sold</label>
+            <input type="number" id="ticketsSet1" class="input" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ticketsSet2">Set 2 Tickets Sold</label>
+            <input type="number" id="ticketsSet2" class="input" min="0" required />
+          </div>
+        </div>
+
+        <h3 class="modal-section-title">Walk-in Prices &amp; Low Alert</h3>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="priceSet1">Set 1 (Ks)</label>
+            <input type="number" id="priceSet1" class="input" min="0" step="100" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="priceSet2">Set 2 (Ks)</label>
+            <input type="number" id="priceSet2" class="input" min="0" step="100" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="lowThreshold">Low Alert At</label>
+            <input type="number" id="lowThreshold" class="input" min="1" required />
+          </div>
+        </div>
+
+        <div class="modal-preview" id="setupPreview"></div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-close="setupModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Restock -->
+  <div class="modal-backdrop hidden" id="restockModal" role="dialog" aria-modal="true" aria-labelledby="restockModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="restockModalTitle">Add Restock</h2>
+        <button class="icon-close" data-close="restockModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="restockForm">
+        <p class="modal-desc">Add extra noodles or Cola bought during the event.</p>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label class="form-label" for="addSpicy">🌶️ Spicy</label>
+            <input type="number" id="addSpicy" class="input" min="0" value="0" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="addCheese">🧀 Cheese</label>
+            <input type="number" id="addCheese" class="input" min="0" value="0" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="addCola">🥤 Cola</label>
+            <input type="number" id="addCola" class="input" min="0" value="0" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="restockNote">Note <span class="opt">(optional)</span></label>
+          <input type="text" id="restockNote" class="input" placeholder="e.g. Bought extra pack" maxlength="80" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-soft" data-close="restockModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add to Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Poster Viewer -->
+  <div class="modal-backdrop hidden" id="posterModal" role="dialog" aria-modal="true" aria-label="Chili Crush Menu Poster">
+    <div class="modal modal-poster">
+      <div class="modal-header">
+        <h2>Chili Crush Menu Poster</h2>
+        <button class="icon-close" data-close="posterModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <img src="assets/poster.jpg" alt="Chili Crush Fun Fair Menu Poster" class="poster-full" />
+    </div>
+  </div>
+
+  <!-- MODAL: Generic Confirm / Void / Reset -->
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="confirmTitle">Confirm Action</h2>
+        <button class="icon-close" data-close="confirmModal" type="button" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc" id="confirmMessage"></p>
+      <div class="form-group hidden" id="confirmInputWrap">
+        <label class="form-label" id="confirmInputLabel" for="confirmInput"></label>
+        <input type="text" id="confirmInput" class="input" autocomplete="off" />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-soft" data-close="confirmModal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmOkBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
