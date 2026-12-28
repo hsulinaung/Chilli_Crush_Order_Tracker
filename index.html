@@ -72,10 +72,14 @@
       </div>
 
       <div class="sidebar-footer">
+        <button class="btn btn-soft btn-block btn-sm user-switch-btn" id="sideUserBtn" type="button" title="Switch counter user">
+          <span>👤</span>
+          <span id="sideUserLabel">Select User</span>
+        </button>
         <button class="btn btn-primary btn-block btn-sm" id="openSetupBtn" type="button">📦 Stock &amp; Tickets</button>
         <button class="btn btn-soft btn-block btn-sm" id="sideRestockBtn" type="button">➕ Restock</button>
         <div class="sidebar-meta-row">
-          <div class="save-indicator" id="saveIndicator" title="Auto-saved in this browser">
+          <div class="save-indicator" id="saveIndicator" title="Storage / database sync status">
             <span class="save-dot"></span>
             <span id="saveIndicatorText">Saved</span>
           </div>
@@ -99,6 +103,10 @@
           <p class="topbar-sub" id="topbarSub">Pre-paid · Tap after bowl is prepared</p>
         </div>
         <div class="topbar-right">
+          <button class="user-pill" id="topbarUserBtn" type="button" title="Switch counter user">
+            <span aria-hidden="true">👤</span>
+            <span id="topbarUserLabel">Pick User</span>
+          </button>
           <span class="next-pill" id="topbarNextOrder">#001</span>
           <button class="btn btn-soft btn-xs topbar-undo" id="undoLastBtn" type="button" disabled title="Undo last recorded order">
             ↩️ <span id="undoLastText">Undo</span>
@@ -579,6 +587,7 @@
                     <th>Note</th>
                     <th>Payment</th>
                     <th>Income</th>
+                    <th>By</th>
                     <th>Status</th>
                     <th class="no-print">Action</th>
                   </tr>
@@ -600,11 +609,13 @@
             <div class="card danger-card">
               <div class="card-header">
                 <h3>Safety &amp; Reset</h3>
+                <button class="btn btn-soft btn-xs" id="syncNowBtn" type="button">🔄 Sync Now</button>
               </div>
               <p class="card-sub">
-                Order numbers are locked in browser storage so refreshing or closing never resets back to #001.
+                Order numbers are locked so refreshing or closing never resets back to #001.
               </p>
               <div class="danger-info">
+                <div>Database: <strong id="safetyDbMode">Local only</strong></div>
                 <div>Next Order #: <strong id="safetyNextOrder">#001</strong></div>
                 <div>Last Saved: <strong id="safetyLastSaved">—</strong></div>
                 <div>Total Records: <strong id="safetyRecordCount">0</strong></div>
@@ -759,8 +770,29 @@
     </div>
   </div>
 
+  <!-- MODAL: User Picker (Username only, no password) -->
+  <div class="modal-backdrop hidden" id="userModal" role="dialog" aria-modal="true" aria-labelledby="userModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h2 id="userModalTitle">Who's on the Counter?</h2>
+        <button class="icon-close" data-close="userModal" type="button" id="closeUserModalBtn" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc">Pick your name so every order, void, and restock shows who recorded it. No password needed.</p>
+
+      <div class="user-list" id="userPickerList"></div>
+
+      <form id="addUserForm" class="add-user-row" novalidate>
+        <input type="text" id="newUsernameInput" class="input input-sm" placeholder="Add new name (e.g. Mg Mg)" maxlength="32" autocomplete="off" />
+        <button type="submit" class="btn btn-primary btn-sm">Add &amp; Use</button>
+      </form>
+      <p class="user-modal-hint" id="userModalHint"></p>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

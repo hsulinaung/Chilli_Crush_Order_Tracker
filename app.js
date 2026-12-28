@@ -3,7 +3,8 @@
 
   const STORAGE_KEY = 'chili_crush_tracker_v1';
   const BACKUP_KEY = 'chili_crush_tracker_v1_backup';
-  const SCHEMA_VERSION = 2;
+  const USER_KEY = 'chili_crush_current_user';
+  const SCHEMA_VERSION = 3;
 
   const TAB_META = {
     ticket: { title: 'Ticket Buyers', sub: 'Pre-paid · Tap after bowl is prepared' },
@@ -30,10 +31,29 @@
       version: SCHEMA_VERSION,
       nextOrderNumber: 1,
       settings: { ...DEFAULT_SETTINGS },
+      users: [],
       orders: [],
       restocks: [],
       lastSavedAt: null,
     };
+  }
+
+  function normalizeUsername(name) {
+    return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 32);
+  }
+
+  function normalizeUsers(list) {
+    const seen = new Set();
+    const out = [];
+    for (const raw of Array.isArray(list) ? list : []) {
+      const name = normalizeUsername(typeof raw === 'string' ? raw : raw?.username);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+    return out.sort((a, b) => a.localeCompare(b));
   }
 
   function safeInt(val, fallback = 0, min = 0) {
@@ -81,6 +101,8 @@
             // Stageless model: any legacy preparing/ready/served maps cleanly to 'done'
             status: o.status === 'void' ? 'void' : 'done',
             voidReason: String(o.voidReason || '').trim().slice(0, 80),
+            createdBy: normalizeUsername(o.createdBy || 'Unknown') || 'Unknown',
+            voidedBy: normalizeUsername(o.voidedBy || ''),
             createdAt: o.createdAt || new Date().toISOString(),
             updatedAt: o.updatedAt || o.createdAt || new Date().toISOString(),
           }))
@@ -95,9 +117,12 @@
             cheese: safeInt(r.cheese, 0),
             cola: safeInt(r.cola, 0),
             note: String(r.note || '').trim().slice(0, 80),
+            createdBy: normalizeUsername(r.createdBy || 'Unknown') || 'Unknown',
             createdAt: r.createdAt || new Date().toISOString(),
           }))
       : [];
+
+    const users = normalizeUsers(raw.users);
 
     // Crucial safeguard: nextOrderNumber can NEVER go backward below max existing order number + 1
     const maxExisting = orders.reduce((max, o) => Math.max(max, o.orderNumber), 0);
@@ -108,6 +133,7 @@
       version: SCHEMA_VERSION,
       nextOrderNumber,
       settings,
+      users,
       orders,
       restocks,
       lastSavedAt: raw.lastSavedAt || null,
@@ -137,6 +163,151 @@
 
   let state = loadState();
   let storageHealthy = true;
+  let currentUser = normalizeUsername(localStorage.getItem(USER_KEY) || '');
+
+  // Optional Supabase client (configured in supabase-config.js)
+  const sbConfig = window.SUPABASE_CONFIG || {};
+  const supabaseConfigured = Boolean(
+    sbConfig.url &&
+    sbConfig.anonKey &&
+    window.supabase &&
+    typeof window.supabase.createClient === 'function'
+  );
+  const supabaseClient = supabaseConfigured
+    ? window.supabase.createClient(sbConfig.url, sbConfig.anonKey)
+    : null;
+  // Status: 'local' | 'syncing' | 'synced' | 'error'
+  let syncStatus = supabaseConfigured ? 'syncing' : 'local';
+  let realtimeTimer = null;
+
+  function activeActor() {
+    return currentUser || 'Unknown';
+  }
+
+  function mapOrderFromDb(row) {
+    return {
+      id: String(row.id),
+      orderNumber: safeInt(row.order_number, 1, 1),
+      source: row.source === 'walkin' ? 'walkin' : 'ticket',
+      set: row.set_type === 'set2' ? 'set2' : 'set1',
+      flavor: row.flavor === 'cheese' ? 'cheese' : 'spicy',
+      upgradeCola: Boolean(row.upgrade_cola && row.source === 'ticket' && row.set_type === 'set1'),
+      qty: safeInt(row.qty, 1, 1),
+      note: String(row.note || '').trim().slice(0, 80),
+      paymentMethod: row.payment_method || (row.source === 'ticket' ? 'prepaid' : 'cash'),
+      unitPrice: safeInt(row.unit_price, 0),
+      amountDue: safeInt(row.amount_due, 0),
+      status: row.status === 'void' ? 'void' : 'done',
+      voidReason: String(row.void_reason || '').trim().slice(0, 80),
+      createdBy: normalizeUsername(row.created_by || 'Unknown') || 'Unknown',
+      voidedBy: normalizeUsername(row.voided_by || ''),
+      createdAt: row.created_at || new Date().toISOString(),
+      updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+    };
+  }
+
+  function mapRestockFromDb(row) {
+    return {
+      id: String(row.id),
+      spicy: safeInt(row.spicy, 0),
+      cheese: safeInt(row.cheese, 0),
+      cola: safeInt(row.cola, 0),
+      note: String(row.note || '').trim().slice(0, 80),
+      createdBy: normalizeUsername(row.created_by || 'Unknown') || 'Unknown',
+      createdAt: row.created_at || new Date().toISOString(),
+    };
+  }
+
+  function mapSettingsFromDb(row) {
+    if (!row) return { ...state.settings };
+    return {
+      initSpicy: safeInt(row.init_spicy, DEFAULT_SETTINGS.initSpicy),
+      initCheese: safeInt(row.init_cheese, DEFAULT_SETTINGS.initCheese),
+      initCola: safeInt(row.init_cola, DEFAULT_SETTINGS.initCola),
+      ticketsSet1: safeInt(row.tickets_set1, DEFAULT_SETTINGS.ticketsSet1),
+      ticketsSet2: safeInt(row.tickets_set2, DEFAULT_SETTINGS.ticketsSet2),
+      priceSet1: safeInt(row.price_set1, DEFAULT_SETTINGS.priceSet1),
+      priceSet2: safeInt(row.price_set2, DEFAULT_SETTINGS.priceSet2),
+      upgradeColaPrice: safeInt(row.upgrade_cola_price, DEFAULT_SETTINGS.upgradeColaPrice),
+      lowThreshold: safeInt(row.low_threshold, DEFAULT_SETTINGS.lowThreshold, 1),
+      soundEnabled: typeof row.sound_enabled === 'boolean' ? row.sound_enabled : true,
+    };
+  }
+
+  function setSyncStatus(status) {
+    syncStatus = status;
+    updateSaveIndicator();
+  }
+
+  async function syncFromSupabase({ silent = false } = {}) {
+    if (!supabaseClient) {
+      setSyncStatus('local');
+      return false;
+    }
+    setSyncStatus('syncing');
+    try {
+      const [usersRes, settingsRes, ordersRes, restocksRes] = await Promise.all([
+        supabaseClient.from('staff_users').select('username').order('username', { ascending: true }),
+        supabaseClient.from('app_settings').select('*').eq('id', 1).maybeSingle(),
+        supabaseClient.from('orders').select('*').order('order_number', { ascending: true }),
+        supabaseClient.from('restocks').select('*').order('created_at', { ascending: true }),
+      ]);
+
+      const firstErr = usersRes.error || settingsRes.error || ordersRes.error || restocksRes.error;
+      if (firstErr) throw firstErr;
+
+      const remoteUsers = normalizeUsers(usersRes.data || []);
+      const remoteOrders = (ordersRes.data || []).map(mapOrderFromDb);
+      const remoteRestocks = (restocksRes.data || []).map(mapRestockFromDb);
+      const remoteSettings = settingsRes.data ? mapSettingsFromDb(settingsRes.data) : state.settings;
+      const maxExisting = remoteOrders.reduce((max, o) => Math.max(max, o.orderNumber), 0);
+
+      state = sanitizeState({
+        version: SCHEMA_VERSION,
+        nextOrderNumber: maxExisting + 1,
+        settings: remoteSettings,
+        users: remoteUsers,
+        orders: remoteOrders,
+        restocks: remoteRestocks,
+        lastSavedAt: new Date().toISOString(),
+      });
+      saveState();
+      setSyncStatus('synced');
+      render();
+      if (!document.getElementById('userModal').classList.contains('hidden')) {
+        renderUserPicker();
+      }
+      if (!silent) showToast('Synced with Supabase!', 'ok');
+      return true;
+    } catch (err) {
+      console.error('Supabase sync failed:', err);
+      setSyncStatus('error');
+      if (!silent) showToast('Could not reach Supabase — using local cache.', 'warn');
+      return false;
+    }
+  }
+
+  function scheduleRealtimeRefresh() {
+    clearTimeout(realtimeTimer);
+    realtimeTimer = setTimeout(() => {
+      syncFromSupabase({ silent: true });
+    }, 250);
+  }
+
+  function startRealtime() {
+    if (!supabaseClient) return;
+    try {
+      supabaseClient
+        .channel('chili-crush-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRealtimeRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'restocks' }, scheduleRealtimeRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, scheduleRealtimeRefresh)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'staff_users' }, scheduleRealtimeRefresh)
+        .subscribe();
+    } catch (err) {
+      console.warn('Realtime subscription unavailable:', err);
+    }
+  }
 
   function saveState() {
     state.lastSavedAt = new Date().toISOString();
@@ -157,8 +328,111 @@
     const el = document.getElementById('saveIndicator');
     const txt = document.getElementById('saveIndicatorText');
     if (!el || !txt) return;
-    el.classList.toggle('error', !storageHealthy);
-    txt.textContent = storageHealthy ? 'Saved' : 'Save Error!';
+    el.classList.toggle('error', !storageHealthy || syncStatus === 'error');
+    el.classList.toggle('syncing', storageHealthy && syncStatus === 'syncing');
+    el.classList.toggle('local', storageHealthy && syncStatus === 'local');
+
+    if (!storageHealthy) {
+      txt.textContent = 'Save Error!';
+    } else if (syncStatus === 'synced') {
+      txt.textContent = 'Synced';
+    } else if (syncStatus === 'syncing') {
+      txt.textContent = 'Syncing…';
+    } else if (syncStatus === 'error') {
+      txt.textContent = 'Offline';
+    } else {
+      txt.textContent = 'Local only';
+    }
+  }
+
+  function renderUserLabels() {
+    const label = currentUser || 'Pick User';
+    const sideLabel = document.getElementById('sideUserLabel');
+    const topLabel = document.getElementById('topbarUserLabel');
+    if (sideLabel) sideLabel.textContent = currentUser ? `User: ${currentUser}` : 'Select User';
+    if (topLabel) topLabel.textContent = label;
+  }
+
+  function renderUserPicker() {
+    const listEl = document.getElementById('userPickerList');
+    const hintEl = document.getElementById('userModalHint');
+    const closeBtn = document.getElementById('closeUserModalBtn');
+    if (!listEl) return;
+
+    if (closeBtn) closeBtn.classList.toggle('hidden', !currentUser);
+
+    const users = normalizeUsers(state.users);
+    if (users.length === 0) {
+      listEl.innerHTML = '<div class="user-choice-empty">No names yet. Add your name below to start!</div>';
+    } else {
+      listEl.innerHTML = users
+        .map((name) => {
+          const active = currentUser && currentUser.toLowerCase() === name.toLowerCase();
+          return `
+            <button type="button" class="user-choice-btn ${active ? 'is-active' : ''}" data-pick-user="${escapeHtml(name)}">
+              <span>👤 ${escapeHtml(name)}</span>
+              ${active ? '<span>✓</span>' : ''}
+            </button>`;
+        })
+        .join('');
+    }
+
+    if (hintEl) {
+      hintEl.textContent = supabaseConfigured
+        ? 'Names are shared across all counter devices via Supabase.'
+        : 'Running in local browser mode. Add Supabase keys in supabase-config.js to share across devices.';
+    }
+  }
+
+  function openUserModal() {
+    renderUserPicker();
+    closeSidebar();
+    openModal('userModal');
+    setTimeout(() => {
+      const inp = document.getElementById('newUsernameInput');
+      if (inp && state.users.length === 0) inp.focus();
+    }, 60);
+  }
+
+  function selectUser(username) {
+    const clean = normalizeUsername(username);
+    if (!clean) return;
+    currentUser = clean;
+    localStorage.setItem(USER_KEY, clean);
+    if (!state.users.some((u) => u.toLowerCase() === clean.toLowerCase())) {
+      state.users = normalizeUsers([...state.users, clean]);
+      saveState();
+    }
+    renderUserLabels();
+    closeModal('userModal');
+    showToast(`Signed in as ${clean}`, 'ok');
+  }
+
+  async function addAndSelectUser(rawName) {
+    const clean = normalizeUsername(rawName);
+    if (!clean) {
+      showToast('Please enter a name first.', 'warn');
+      return;
+    }
+
+    if (supabaseClient) {
+      setSyncStatus('syncing');
+      try {
+        const { error } = await supabaseClient
+          .from('staff_users')
+          .upsert({ username: clean }, { onConflict: 'username' });
+        if (error) throw error;
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error('Failed to add user to Supabase:', err);
+        setSyncStatus('error');
+        showToast('Saved name locally (Supabase offline).', 'warn');
+      }
+    }
+
+    selectUser(clean);
+    const inp = document.getElementById('newUsernameInput');
+    if (inp) inp.value = '';
   }
 
   const ui = {
@@ -509,9 +783,14 @@
     return warnings;
   }
 
-  function commitOrder({ source, set, flavor, upgradeCola = false, qty = 1, paymentMethod = 'cash', note = '' }) {
+  async function commitOrder({ source, set, flavor, upgradeCola = false, qty = 1, paymentMethod = 'cash', note = '' }) {
+    if (!currentUser) {
+      openUserModal();
+      showToast('Pick your name before recording an order.', 'warn');
+      return;
+    }
+
     const prevStats = computeStats();
-    const orderNumber = state.nextOrderNumber;
     const isUpgrade = Boolean(source === 'ticket' && set === 'set1' && upgradeCola);
     let unitPrice = 0;
     let amountDue = 0;
@@ -528,24 +807,74 @@
     }
 
     const now = new Date().toISOString();
-    state.orders.push({
-      id: `ord_${orderNumber}_${Date.now()}`,
-      orderNumber,
-      source,
-      set,
-      flavor,
-      upgradeCola: isUpgrade,
-      qty,
-      note: String(note || '').trim().slice(0, 80),
-      paymentMethod: finalPay,
-      unitPrice,
-      amountDue,
-      status: 'done',
-      voidReason: '',
-      createdAt: now,
-      updatedAt: now,
-    });
-    state.nextOrderNumber = orderNumber + 1;
+    const actor = activeActor();
+    const newId = `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const cleanNote = String(note || '').trim().slice(0, 80);
+
+    let savedOrder = null;
+
+    if (supabaseClient) {
+      setSyncStatus('syncing');
+      try {
+        const { data, error } = await supabaseClient
+          .from('orders')
+          .insert({
+            id: newId,
+            source,
+            set_type: set,
+            flavor,
+            upgrade_cola: isUpgrade,
+            qty,
+            note: cleanNote,
+            payment_method: finalPay,
+            unit_price: unitPrice,
+            amount_due: amountDue,
+            status: 'done',
+            void_reason: '',
+            created_by: actor,
+            voided_by: '',
+            created_at: now,
+            updated_at: now,
+          })
+          .select()
+          .single();
+        if (error) throw error;
+        savedOrder = mapOrderFromDb(data);
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error('Supabase insert order failed:', err);
+        setSyncStatus('error');
+        showToast('Offline — saved order locally!', 'warn');
+      }
+    }
+
+    if (!savedOrder) {
+      const orderNumber = state.nextOrderNumber;
+      savedOrder = {
+        id: newId,
+        orderNumber,
+        source,
+        set,
+        flavor,
+        upgradeCola: isUpgrade,
+        qty,
+        note: cleanNote,
+        paymentMethod: finalPay,
+        unitPrice,
+        amountDue,
+        status: 'done',
+        voidReason: '',
+        createdBy: actor,
+        voidedBy: '',
+        createdAt: now,
+        updatedAt: now,
+      };
+    }
+
+    if (!state.orders.some((o) => o.id === savedOrder.id)) {
+      state.orders.push(savedOrder);
+    }
+    state.nextOrderNumber = Math.max(state.nextOrderNumber, savedOrder.orderNumber + 1);
     saveState();
 
     const newStats = computeStats();
@@ -553,9 +882,9 @@
     const flavShort = flavor === 'spicy' ? 'Spicy' : 'Cheese';
     if (source === 'ticket') {
       const left = set === 'set1' ? newStats.unredeemedSet1 : newStats.unredeemedSet2;
-      showToast(`🎟️ ${fmtOrderNo(orderNumber)} · ${setShort} ${flavShort} (${set === 'set1' ? 'Set 1' : 'Set 2'} left: ${left})`, 'ok');
+      showToast(`🎟️ ${fmtOrderNo(savedOrder.orderNumber)} · ${setShort} ${flavShort} (${set === 'set1' ? 'Set 1' : 'Set 2'} left: ${left})`, 'ok');
     } else {
-      showToast(`🚶 ${fmtOrderNo(orderNumber)} · ${setShort} ${flavShort} (+${fmtKs(amountDue)})`, 'ok');
+      showToast(`🚶 ${fmtOrderNo(savedOrder.orderNumber)} · ${setShort} ${flavShort} (+${fmtKs(amountDue)})`, 'ok');
     }
 
     render();
@@ -603,6 +932,46 @@
     });
   }
 
+  async function applyVoidOrder(order, reasonText) {
+    const cleanReason = String(reasonText || '').trim().slice(0, 80);
+    const now = new Date().toISOString();
+    const actor = activeActor();
+
+    order.status = 'void';
+    order.voidReason = cleanReason;
+    order.voidedBy = actor;
+    order.updatedAt = now;
+    saveState();
+
+    if (supabaseClient) {
+      setSyncStatus('syncing');
+      try {
+        const { error } = await supabaseClient
+          .from('orders')
+          .update({
+            status: 'void',
+            void_reason: cleanReason,
+            voided_by: actor,
+            updated_at: now,
+          })
+          .eq('id', order.id);
+        if (error) throw error;
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error('Supabase void failed:', err);
+        setSyncStatus('error');
+        showToast('Voided locally (Supabase offline).', 'warn');
+      }
+    }
+
+    const newStats = computeStats();
+    if (newStats.walkinNoodlesAvailable > 0 && newStats.walkinColaAvailable > 0) {
+      ui.overrideWalkinLock = false;
+    }
+    showToast(`Voided ${fmtOrderNo(order.orderNumber)} — stock returned.`, 'warn');
+    render();
+  }
+
   function voidOrderById(id) {
     const order = state.orders.find((o) => o.id === id);
     if (!order || order.status === 'void') return;
@@ -614,16 +983,7 @@
       inputLabel: 'Reason (optional)',
       inputPlaceholder: 'e.g. Wrong tap',
       onConfirm: (reason) => {
-        order.status = 'void';
-        order.voidReason = String(reason || '').trim();
-        order.updatedAt = new Date().toISOString();
-        saveState();
-        const newStats = computeStats();
-        if (newStats.walkinNoodlesAvailable > 0 && newStats.walkinColaAvailable > 0) {
-          ui.overrideWalkinLock = false;
-        }
-        showToast(`Voided ${fmtOrderNo(order.orderNumber)} — stock returned.`, 'warn');
-        render();
+        applyVoidOrder(order, reason);
       },
     });
   }
@@ -657,6 +1017,7 @@
 
     document.getElementById('soundIcon').textContent = state.settings.soundEnabled ? '🔔' : '🔕';
     document.getElementById('soundLabel').textContent = state.settings.soundEnabled ? 'Alert On' : 'Muted';
+    renderUserLabels();
 
     const last = getLastActiveOrder();
     const undoBtn = document.getElementById('undoLastBtn');
@@ -727,7 +1088,13 @@
       .map((o) => {
         const setStr = o.set === 'set1' ? (o.upgradeCola ? 'Set 1 + Cola' : 'Set 1') : 'Set 2';
         const flavStr = o.flavor === 'spicy' ? '🌶️ Spicy' : '🧀 Cheese';
-        const meta = [fmtTime(o.createdAt), o.note ? escapeHtml(o.note) : '', o.source === 'walkin' || o.upgradeCola ? paymentLabel(o.paymentMethod) : 'Pre-paid']
+        const byStr = o.createdBy ? `by ${escapeHtml(o.createdBy)}` : '';
+        const meta = [
+          fmtTime(o.createdAt),
+          byStr,
+          o.note ? escapeHtml(o.note) : '',
+          o.source === 'walkin' || o.upgradeCola ? paymentLabel(o.paymentMethod) : 'Pre-paid',
+        ]
           .filter(Boolean)
           .join(' · ');
         const amtHtml =
@@ -942,6 +1309,17 @@
   }
 
   function renderHistory() {
+    const dbModeEl = document.getElementById('safetyDbMode');
+    if (dbModeEl) {
+      dbModeEl.textContent =
+        syncStatus === 'synced'
+          ? 'Supabase Connected (Live)'
+          : syncStatus === 'syncing'
+          ? 'Supabase Syncing…'
+          : syncStatus === 'error'
+          ? 'Supabase Offline (Local Cache)'
+          : 'Local browser only';
+    }
     document.getElementById('safetyNextOrder').textContent = fmtOrderNo(state.nextOrderNumber);
     document.getElementById('safetyLastSaved').textContent = fmtDateTime(state.lastSavedAt);
     document.getElementById('safetyRecordCount').textContent = state.orders.length;
@@ -955,7 +1333,7 @@
         if (ui.historyFilter === 'walkin' && o.source !== 'walkin') return false;
         if (ui.historyFilter === 'void' && o.status !== 'void') return false;
         if (q) {
-          const hay = `${fmtOrderNo(o.orderNumber)} ${o.orderNumber} ${o.note} ${o.voidReason}`.toLowerCase();
+          const hay = `${fmtOrderNo(o.orderNumber)} ${o.orderNumber} ${o.note} ${o.voidReason} ${o.createdBy} ${o.voidedBy}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -963,13 +1341,16 @@
 
     const tbody = document.getElementById('historyTableBody');
     if (rows.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#8a757f;padding:22px;">No orders found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#8a757f;padding:22px;">No orders found.</td></tr>';
     } else {
       tbody.innerHTML = rows
         .map((o) => {
           const setStr = o.set === 'set1' ? (o.upgradeCola ? 'Set 1 + Cola' : 'Set 1') : 'Set 2';
           const flavStr = o.flavor === 'spicy' ? 'Spicy' : 'Cheese';
           const incomeStr = o.source === 'ticket' && !o.upgradeCola ? '—' : fmtKs(o.amountDue);
+          const byCell = o.status === 'void' && o.voidedBy
+            ? `${escapeHtml(o.createdBy || 'Unknown')} <small style="color:#9ca3af;">(void: ${escapeHtml(o.voidedBy)})</small>`
+            : escapeHtml(o.createdBy || 'Unknown');
           const actionHtml =
             o.status === 'void'
               ? '<span style="font-size:0.74rem;color:#9ca3af;">Voided</span>'
@@ -984,6 +1365,7 @@
               <td>${escapeHtml(o.note || '—')}</td>
               <td>${paymentLabel(o.paymentMethod)}</td>
               <td>${incomeStr}</td>
+              <td>${byCell}</td>
               <td><span class="badge badge-${o.status}">${o.status.toUpperCase()}</span></td>
               <td class="no-print">${actionHtml}</td>
             </tr>`;
@@ -1003,9 +1385,10 @@
           if (r.spicy) parts.push(`Spicy +${r.spicy}`);
           if (r.cheese) parts.push(`Cheese +${r.cheese}`);
           if (r.cola) parts.push(`Cola +${r.cola}`);
+          const who = r.createdBy ? ` · by ${escapeHtml(r.createdBy)}` : '';
           return `
             <div class="restock-item">
-              <div><strong>${parts.join(' · ')}</strong>${r.note ? ` — ${escapeHtml(r.note)}` : ''}</div>
+              <div><strong>${parts.join(' · ')}</strong>${r.note ? ` — ${escapeHtml(r.note)}` : ''}<span style="color:#8a757f;font-size:0.74rem;">${who}</span></div>
               <span style="color:#8a757f;font-size:0.74rem;">${fmtDateTime(r.createdAt)}</span>
             </div>`;
         })
@@ -1048,7 +1431,36 @@
         : `Safe to sell to walk-ins: ${wn} Noodles, ${wc} Cola.`;
   }
 
-  function handleSaveSetup(e) {
+  async function pushSettingsToSupabase() {
+    if (!supabaseClient) return;
+    setSyncStatus('syncing');
+    try {
+      const s = state.settings;
+      const { error } = await supabaseClient.from('app_settings').upsert({
+        id: 1,
+        init_spicy: s.initSpicy,
+        init_cheese: s.initCheese,
+        init_cola: s.initCola,
+        tickets_set1: s.ticketsSet1,
+        tickets_set2: s.ticketsSet2,
+        price_set1: s.priceSet1,
+        price_set2: s.priceSet2,
+        upgrade_cola_price: s.upgradeColaPrice,
+        low_threshold: s.lowThreshold,
+        sound_enabled: s.soundEnabled,
+        updated_by: activeActor(),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      setSyncStatus('synced');
+    } catch (err) {
+      console.error('Supabase settings save failed:', err);
+      setSyncStatus('error');
+      showToast('Settings saved locally (Supabase offline).', 'warn');
+    }
+  }
+
+  async function handleSaveSetup(e) {
     e.preventDefault();
     const prevStats = computeStats();
     state.settings.initSpicy = safeInt(document.getElementById('initSpicy').value, 0);
@@ -1061,6 +1473,7 @@
     state.settings.lowThreshold = safeInt(document.getElementById('lowThreshold').value, 10, 1);
 
     saveState();
+    await pushSettingsToSupabase();
     closeModal('setupModal');
     const newStats = computeStats();
     showToast('Settings saved!', 'ok');
@@ -1068,8 +1481,13 @@
     checkStopWalkinAlert(prevStats, newStats);
   }
 
-  function handleSaveRestock(e) {
+  async function handleSaveRestock(e) {
     e.preventDefault();
+    if (!currentUser) {
+      openUserModal();
+      showToast('Pick your name before adding restock.', 'warn');
+      return;
+    }
     const spicy = safeInt(document.getElementById('addSpicy').value, 0);
     const cheese = safeInt(document.getElementById('addCheese').value, 0);
     const cola = safeInt(document.getElementById('addCola').value, 0);
@@ -1080,15 +1498,39 @@
       return;
     }
 
-    state.restocks.push({
-      id: `rst_${Date.now()}`,
+    const entry = {
+      id: `rst_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       spicy,
       cheese,
       cola,
       note,
+      createdBy: activeActor(),
       createdAt: new Date().toISOString(),
-    });
+    };
+    state.restocks.push(entry);
     saveState();
+
+    if (supabaseClient) {
+      setSyncStatus('syncing');
+      try {
+        const { error } = await supabaseClient.from('restocks').insert({
+          id: entry.id,
+          spicy: entry.spicy,
+          cheese: entry.cheese,
+          cola: entry.cola,
+          note: entry.note,
+          created_by: entry.createdBy,
+          created_at: entry.createdAt,
+        });
+        if (error) throw error;
+        setSyncStatus('synced');
+      } catch (err) {
+        console.error('Supabase restock failed:', err);
+        setSyncStatus('error');
+        showToast('Restock saved locally (Supabase offline).', 'warn');
+      }
+    }
+
     document.getElementById('addSpicy').value = '0';
     document.getElementById('addCheese').value = '0';
     document.getElementById('addCola').value = '0';
@@ -1121,7 +1563,7 @@
   }
 
   function exportCsv() {
-    const header = ['Order #', 'Date/Time', 'Type', 'Set', 'Flavor', 'Cola Upgrade', 'Qty', 'Note', 'Payment', 'Walk-in Income (Ks)', 'Status', 'Void Reason'];
+    const header = ['Order #', 'Date/Time', 'Type', 'Set', 'Flavor', 'Cola Upgrade', 'Qty', 'Note', 'Payment', 'Walk-in Income (Ks)', 'Recorded By', 'Voided By', 'Status', 'Void Reason'];
     const lines = [header.map(csvCell).join(',')];
     for (const o of state.orders) {
       lines.push(
@@ -1136,6 +1578,8 @@
           o.note,
           paymentLabel(o.paymentMethod),
           o.status === 'void' ? 0 : o.amountDue,
+          o.createdBy || 'Unknown',
+          o.voidedBy || '',
           o.status,
           o.voidReason,
         ]
@@ -1205,16 +1649,30 @@
     });
 
     // Sidebar & header shortcuts
+    document.getElementById('sideUserBtn').addEventListener('click', openUserModal);
+    document.getElementById('topbarUserBtn').addEventListener('click', openUserModal);
     document.getElementById('openPosterBtn').addEventListener('click', () => { closeSidebar(); openModal('posterModal'); });
     document.getElementById('openSetupBtn').addEventListener('click', openSetupModal);
     document.getElementById('dashSetupBtn').addEventListener('click', openSetupModal);
     document.getElementById('sideRestockBtn').addEventListener('click', () => { closeSidebar(); openModal('restockModal'); });
     document.getElementById('dashRestockBtn').addEventListener('click', () => openModal('restockModal'));
     document.getElementById('historyRestockBtn').addEventListener('click', () => openModal('restockModal'));
+    document.getElementById('syncNowBtn').addEventListener('click', () => syncFromSupabase({ silent: false }));
+
+    // User picker modal events
+    document.getElementById('userPickerList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-user]');
+      if (btn) selectUser(btn.dataset.pickUser);
+    });
+    document.getElementById('addUserForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      addAndSelectUser(document.getElementById('newUsernameInput').value);
+    });
 
     document.getElementById('soundToggleBtn').addEventListener('click', () => {
       state.settings.soundEnabled = !state.settings.soundEnabled;
       saveState();
+      pushSettingsToSupabase();
       renderChrome(computeStats());
       if (state.settings.soundEnabled) playStopAlertSound();
     });
@@ -1252,16 +1710,7 @@
     document.getElementById('undoLastBtn').addEventListener('click', () => {
       const last = getLastActiveOrder();
       if (!last) return;
-      last.status = 'void';
-      last.voidReason = 'Quick undo';
-      last.updatedAt = new Date().toISOString();
-      saveState();
-      const newStats = computeStats();
-      if (newStats.walkinNoodlesAvailable > 0 && newStats.walkinColaAvailable > 0) {
-        ui.overrideWalkinLock = false;
-      }
-      showToast(`Undone ${fmtOrderNo(last.orderNumber)} — stock returned.`, 'warn');
-      render();
+      applyVoidOrder(last, 'Quick undo');
     });
 
     // One-tap buttons
@@ -1386,8 +1835,22 @@
         inputLabel: 'Type RESET to confirm',
         inputPlaceholder: 'RESET',
         requiredText: 'RESET',
-        onConfirm: () => {
+        onConfirm: async () => {
+          const keptUsers = [...state.users];
+          if (supabaseClient) {
+            setSyncStatus('syncing');
+            try {
+              const { error } = await supabaseClient.rpc('reset_event_data', { p_reset_by: activeActor() });
+              if (error) throw error;
+              setSyncStatus('synced');
+            } catch (err) {
+              console.error('Supabase reset failed:', err);
+              setSyncStatus('error');
+              showToast('Reset locally (Supabase offline).', 'warn');
+            }
+          }
           state = createEmptyState();
+          state.users = keptUsers;
           ui.overrideWalkinLock = false;
           saveState();
           render();
@@ -1405,10 +1868,20 @@
         } catch {
           // ignore
         }
+      } else if (e.key === USER_KEY) {
+        currentUser = normalizeUsername(e.newValue || '');
+        renderUserLabels();
       }
     });
   }
 
   bindEvents();
   render();
+  if (!currentUser) {
+    openUserModal();
+  }
+  if (supabaseClient) {
+    syncFromSupabase({ silent: true });
+    startRealtime();
+  }
 })();

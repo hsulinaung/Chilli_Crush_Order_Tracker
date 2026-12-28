@@ -916,6 +916,112 @@ button, a, label, input, select {
 .toast.warn { background: #92400e; }
 .toast.error { background: var(--danger); }
 
+/* User picker & sync indicator states */
+.user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 132px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-pill:hover {
+  border-color: var(--chili-border);
+  background: var(--chili-tint);
+  color: var(--chili);
+}
+
+.user-switch-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.save-indicator.syncing .save-dot {
+  background: var(--warn);
+}
+
+.save-indicator.local .save-dot {
+  background: #9ca3af;
+}
+
+.user-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.user-choice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: 12px;
+  padding: 11px 12px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.user-choice-btn:hover {
+  border-color: var(--chili-border);
+  background: var(--chili-tint);
+}
+
+.user-choice-btn.is-active {
+  border-color: var(--chili);
+  background: var(--chili-tint);
+  color: var(--chili);
+}
+
+.user-choice-empty {
+  grid-column: span 2;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-3);
+  padding: 14px 8px;
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+}
+
+.add-user-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.add-user-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-modal-hint {
+  margin: 10px 0 0;
+  font-size: 0.74rem;
+  color: var(--ink-3);
+  text-align: center;
+}
+
 .hidden { display: none !important; }
 
 /* Responsive — Mobile & Tablet Slide-Out Sidebar Drawer */
@@ -982,6 +1088,9 @@ button, a, label, input, select {
   .modal-stop { align-self: center; margin: auto 0; border-radius: 20px; }
   .modal-footer { flex-direction: column-reverse; }
   .modal-footer .btn { width: 100%; min-height: 44px; }
+  .user-list { grid-template-columns: 1fr; }
+  .user-choice-empty { grid-column: span 1; }
+  .user-pill { max-width: 96px; padding: 4px 8px; font-size: 0.72rem; }
 
   .toast-container { left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); align-items: center; }
   .toast { width: 100%; max-width: 400px; text-align: center; }
