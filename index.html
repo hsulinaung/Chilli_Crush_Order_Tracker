@@ -143,7 +143,7 @@
             <div class="kpi-card">
               <span class="kpi-label">Total Tickets Left</span>
               <strong class="kpi-value" id="tkTotalLeft">0</strong>
-              <span class="kpi-sub" id="tkTotalDoneSub">0 redeemed</span>
+              <span class="kpi-sub" id="tkTotalDoneSub">🌶️ 0 · 🧀 0 left</span>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Stock Left</span>
@@ -277,7 +277,7 @@
             <div class="kpi-card" id="wkNoodlesCard">
               <span class="kpi-label">Can Sell (Noodles)</span>
               <strong class="kpi-value walkin-color" id="wkCanSellNoodles">0</strong>
-              <span class="kpi-sub" id="wkCanSellNoodlesSub">Safe for walk-ins</span>
+              <span class="kpi-sub" id="wkCanSellNoodlesSub">🌶️ 0 · 🧀 0 safe</span>
             </div>
             <div class="kpi-card" id="wkColaCard">
               <span class="kpi-label">Can Sell (Cola)</span>
@@ -453,6 +453,30 @@
                     <div class="progress-fill" id="availColaBar" style="width:0%"></div>
                   </div>
                 </div>
+
+                <div class="avail-box" id="availSpicyBox">
+                  <div class="avail-top">
+                    <span class="avail-title">🌶️ Spicy for Walk-ins</span>
+                    <span class="status-badge" id="availSpicyBadge">Safe to Sell</span>
+                  </div>
+                  <div class="avail-big" id="availSpicyVal">0</div>
+                  <div class="avail-formula" id="availSpicyFormula">0 physical − 0 Spicy tickets left</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="availSpicyBar" style="width:0%"></div>
+                  </div>
+                </div>
+
+                <div class="avail-box" id="availCheeseBox">
+                  <div class="avail-top">
+                    <span class="avail-title">🧀 Cheese for Walk-ins</span>
+                    <span class="status-badge" id="availCheeseBadge">Safe to Sell</span>
+                  </div>
+                  <div class="avail-big" id="availCheeseVal">0</div>
+                  <div class="avail-formula" id="availCheeseFormula">0 physical − 0 Cheese tickets left</div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="availCheeseBar" style="width:0%"></div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -511,6 +535,24 @@
                   </div>
                   <div class="progress-track sm"><div class="progress-fill fill-cola" id="tsSet2Bar"></div></div>
                   <small class="ts-left" id="tsSet2Left">0 left to come</small>
+                </div>
+
+                <div class="ticket-stat-card">
+                  <div class="ts-top">
+                    <span><strong>🌶️ Spicy Tickets</strong></span>
+                    <span class="ts-count" id="tsSpicyCount">0 / 0 done</span>
+                  </div>
+                  <div class="progress-track sm"><div class="progress-fill fill-spicy" id="tsSpicyBar"></div></div>
+                  <small class="ts-left" id="tsSpicyLeft">0 left to come</small>
+                </div>
+
+                <div class="ticket-stat-card">
+                  <div class="ts-top">
+                    <span><strong>🧀 Cheese Tickets</strong></span>
+                    <span class="ts-count" id="tsCheeseCount">0 / 0 done</span>
+                  </div>
+                  <div class="progress-track sm"><div class="progress-fill fill-cheese" id="tsCheeseBar"></div></div>
+                  <small class="ts-left" id="tsCheeseLeft">0 left to come</small>
                 </div>
 
                 <div class="ticket-stat-card">
@@ -687,6 +729,16 @@
             <input type="number" id="ticketsSet2" class="input" min="0" required />
           </div>
         </div>
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ticketsSpicy">🌶️ Spicy Tickets Sold</label>
+            <input type="number" id="ticketsSpicy" class="input" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ticketsCheese">🧀 Cheese Tickets Sold</label>
+            <input type="number" id="ticketsCheese" class="input" min="0" required />
+          </div>
+        </div>
 
         <h3 class="modal-section-title">Walk-in Prices &amp; Low Alert</h3>
         <div class="form-grid-3">
@@ -760,6 +812,21 @@
         <h2 id="kpayModalTitle" class="kpay-modal-title">KBZPay QR</h2>
       </div>
       <img src="assets/kpay.jpg" alt="KBZPay QR Code" class="kpay-full-img" />
+      <p class="kpay-modal-hint">Tap anywhere outside or press <strong>← Back</strong> to close</p>
+    </div>
+  </div>
+
+  <!-- MODAL: WavePay QR Overlay -->
+  <div class="modal-backdrop hidden" id="waveModal" role="dialog" aria-modal="true" aria-labelledby="waveModalTitle">
+    <div class="modal modal-kpay">
+      <div class="kpay-modal-top">
+        <button type="button" class="kpay-back-btn" data-close="waveModal" aria-label="Back to Walk-in Sales">
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <h2 id="waveModalTitle" class="kpay-modal-title">WavePay QR</h2>
+      </div>
+      <img src="assets/wave.jpg" alt="WavePay QR Code" class="kpay-full-img" />
       <p class="kpay-modal-hint">Tap anywhere outside or press <strong>← Back</strong> to close</p>
     </div>
   </div>

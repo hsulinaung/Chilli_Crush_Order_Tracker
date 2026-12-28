@@ -14,8 +14,10 @@ create table if not exists public.app_settings (
   init_spicy integer not null default 50,
   init_cheese integer not null default 50,
   init_cola integer not null default 60,
-  tickets_set1 integer not null default 20,
-  tickets_set2 integer not null default 20,
+  tickets_set1 integer not null default 48,
+  tickets_set2 integer not null default 75,
+  tickets_spicy integer not null default 61,
+  tickets_cheese integer not null default 62,
   price_set1 integer not null default 5000,
   price_set2 integer not null default 6000,
   upgrade_cola_price integer not null default 1000,
@@ -24,6 +26,10 @@ create table if not exists public.app_settings (
   updated_by text not null default 'System',
   updated_at timestamptz not null default now()
 );
+
+-- Safe upgrade if you already created app_settings earlier
+alter table public.app_settings add column if not exists tickets_spicy integer not null default 61;
+alter table public.app_settings add column if not exists tickets_cheese integer not null default 62;
 
 insert into public.app_settings (id)
 values (1)
@@ -98,8 +104,10 @@ begin
   set init_spicy = 50,
       init_cheese = 50,
       init_cola = 60,
-      tickets_set1 = 20,
-      tickets_set2 = 20,
+      tickets_set1 = 48,
+      tickets_set2 = 75,
+      tickets_spicy = 61,
+      tickets_cheese = 62,
       price_set1 = 5000,
       price_set2 = 6000,
       upgrade_cola_price = 1000,

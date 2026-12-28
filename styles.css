@@ -519,6 +519,11 @@ button, a, label, input, select {
   color: #fff;
 }
 
+.pay-pill[data-qpay="wave"].active {
+  background: #facc15;
+  color: #1f2937;
+}
+
 /* Ticket Visual Banner (clearly distinguishes Ticket from Walk-in) */
 .ticket-hero-banner {
   width: 100%;

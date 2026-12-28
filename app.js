@@ -17,8 +17,10 @@
     initSpicy: 50,
     initCheese: 50,
     initCola: 60,
-    ticketsSet1: 20,
-    ticketsSet2: 20,
+    ticketsSet1: 48,
+    ticketsSet2: 75,
+    ticketsSpicy: 61,
+    ticketsCheese: 62,
     priceSet1: 5000,
     priceSet2: 6000,
     upgradeColaPrice: 1000,
@@ -72,6 +74,8 @@
       initCola: safeInt(s.initCola, DEFAULT_SETTINGS.initCola),
       ticketsSet1: safeInt(s.ticketsSet1, DEFAULT_SETTINGS.ticketsSet1),
       ticketsSet2: safeInt(s.ticketsSet2, DEFAULT_SETTINGS.ticketsSet2),
+      ticketsSpicy: safeInt(s.ticketsSpicy, DEFAULT_SETTINGS.ticketsSpicy),
+      ticketsCheese: safeInt(s.ticketsCheese, DEFAULT_SETTINGS.ticketsCheese),
       priceSet1: safeInt(s.priceSet1, DEFAULT_SETTINGS.priceSet1),
       priceSet2: safeInt(s.priceSet2, DEFAULT_SETTINGS.priceSet2),
       upgradeColaPrice: safeInt(s.upgradeColaPrice, DEFAULT_SETTINGS.upgradeColaPrice),
@@ -226,6 +230,8 @@
       initCola: safeInt(row.init_cola, DEFAULT_SETTINGS.initCola),
       ticketsSet1: safeInt(row.tickets_set1, DEFAULT_SETTINGS.ticketsSet1),
       ticketsSet2: safeInt(row.tickets_set2, DEFAULT_SETTINGS.ticketsSet2),
+      ticketsSpicy: safeInt(row.tickets_spicy, DEFAULT_SETTINGS.ticketsSpicy),
+      ticketsCheese: safeInt(row.tickets_cheese, DEFAULT_SETTINGS.ticketsCheese),
       priceSet1: safeInt(row.price_set1, DEFAULT_SETTINGS.priceSet1),
       priceSet2: safeInt(row.price_set2, DEFAULT_SETTINGS.priceSet2),
       upgradeColaPrice: safeInt(row.upgrade_cola_price, DEFAULT_SETTINGS.upgradeColaPrice),
@@ -465,6 +471,8 @@
     let walkinNoodlesSold = 0;
     let redeemedSet1 = 0;
     let redeemedSet2 = 0;
+    let redeemedSpicy = 0;
+    let redeemedCheese = 0;
     let walkinSet1Qty = 0;
     let walkinSet2Qty = 0;
     let walkinSet1Income = 0;
@@ -503,6 +511,8 @@
         ticketNoodlesSold += o.qty;
         if (o.set === 'set1') redeemedSet1 += o.qty;
         else redeemedSet2 += o.qty;
+        if (o.flavor === 'spicy') redeemedSpicy += o.qty;
+        else redeemedCheese += o.qty;
         if (o.upgradeCola) {
           upgradeCount += o.qty;
           upgradeIncome += o.amountDue;
@@ -531,12 +541,19 @@
     const unredeemedSet2 = Math.max(0, s.ticketsSet2 - redeemedSet2);
     const unredeemedTotal = unredeemedSet1 + unredeemedSet2;
 
+    const unredeemedSpicy = Math.max(0, s.ticketsSpicy - redeemedSpicy);
+    const unredeemedCheese = Math.max(0, s.ticketsCheese - redeemedCheese);
+
     const reservedNoodles = unredeemedTotal;
     const reservedCola = unredeemedSet2;
+    const reservedSpicy = unredeemedSpicy;
+    const reservedCheese = unredeemedCheese;
 
     // Crucial: when tickets left == stock left, this hits 0 -> STOP WALK-INS!
     const walkinNoodlesAvailable = physicalNoodles - reservedNoodles;
     const walkinColaAvailable = physicalCola - reservedCola;
+    const walkinSpicyAvailable = physicalSpicy - reservedSpicy;
+    const walkinCheeseAvailable = physicalCheese - reservedCheese;
 
     const walkinIncome = walkinSet1Income + walkinSet2Income;
     const totalAtStallIncome = walkinIncome + upgradeIncome;
@@ -560,13 +577,21 @@
       walkinNoodlesSold,
       redeemedSet1,
       redeemedSet2,
+      redeemedSpicy,
+      redeemedCheese,
       unredeemedSet1,
       unredeemedSet2,
+      unredeemedSpicy,
+      unredeemedCheese,
       unredeemedTotal,
       reservedNoodles,
       reservedCola,
+      reservedSpicy,
+      reservedCheese,
       walkinNoodlesAvailable,
       walkinColaAvailable,
+      walkinSpicyAvailable,
+      walkinCheeseAvailable,
       walkinSet1Qty,
       walkinSet2Qty,
       walkinSet1Income,
@@ -722,6 +747,15 @@
       newStats.walkinColaAvailable <= 0 &&
       newStats.walkinNoodlesAvailable > 0;
 
+    const hitSpicyLimit =
+      prevStats.walkinSpicyAvailable > 0 &&
+      newStats.walkinSpicyAvailable <= 0 &&
+      newStats.walkinNoodlesAvailable > 0;
+    const hitCheeseLimit =
+      prevStats.walkinCheeseAvailable > 0 &&
+      newStats.walkinCheeseAvailable <= 0 &&
+      newStats.walkinNoodlesAvailable > 0;
+
     if (hitNoodleLimit) {
       ui.overrideWalkinLock = false;
       document.getElementById('stopModalTitle').textContent = '🛑 STOP SELLING TO WALK-INS!';
@@ -732,7 +766,24 @@
       document.getElementById('stopModalStats').innerHTML = `
         <div>🍜 Noodles Left: ${newStats.physicalNoodles}</div>
         <div>🎟️ Tickets Left: ${newStats.reservedNoodles} (Set 1: ${newStats.unredeemedSet1} · Set 2: ${newStats.unredeemedSet2})</div>
-        <div>Walk-in Noodles Left: ${newStats.walkinNoodlesAvailable}</div>`;
+        <div>🌶️ Spicy safe: ${newStats.walkinSpicyAvailable} · 🧀 Cheese safe: ${newStats.walkinCheeseAvailable}</div>`;
+      playStopAlertSound();
+      openModal('stopWalkinModal');
+    } else if (hitSpicyLimit || hitCheeseLimit) {
+      ui.overrideWalkinLock = false;
+      const flavName = hitSpicyLimit ? 'SPICY' : 'CHEESE';
+      const physLeft = hitSpicyLimit ? newStats.physicalSpicy : newStats.physicalCheese;
+      const resLeft = hitSpicyLimit ? newStats.reservedSpicy : newStats.reservedCheese;
+      const otherText = hitSpicyLimit
+        ? `🧀 Cheese walk-in still safe: ${newStats.walkinCheeseAvailable}`
+        : `🌶️ Spicy walk-in still safe: ${newStats.walkinSpicyAvailable}`;
+      document.getElementById('stopModalTitle').textContent = `🛑 STOP WALK-IN ${flavName}!`;
+      document.getElementById('stopModalMessage').textContent =
+        `Remaining ${flavName.toLowerCase()} bowls now match ${flavName.toLowerCase()} tickets left to come. Save them for ticket buyers!`;
+      document.getElementById('stopModalStats').innerHTML = `
+        <div>${hitSpicyLimit ? '🌶️ Spicy' : '🧀 Cheese'} Left: ${physLeft}</div>
+        <div>🎟️ ${hitSpicyLimit ? 'Spicy' : 'Cheese'} Tickets Left: ${resLeft}</div>
+        <div>${otherText}</div>`;
       playStopAlertSound();
       openModal('stopWalkinModal');
     } else if (hitColaLimit) {
@@ -748,7 +799,12 @@
       openModal('stopWalkinModal');
     }
 
-    if (newStats.walkinNoodlesAvailable > 0 && newStats.walkinColaAvailable > 0) {
+    if (
+      newStats.walkinNoodlesAvailable > 0 &&
+      newStats.walkinColaAvailable > 0 &&
+      newStats.walkinSpicyAvailable > 0 &&
+      newStats.walkinCheeseAvailable > 0
+    ) {
       ui.overrideWalkinLock = false;
     }
   }
@@ -773,8 +829,11 @@
         warnings.push(`Only ${Math.max(0, stats.walkinColaAvailable)} extra Cola left (rest reserved for Set 2 tickets)!`);
       }
     } else {
+      const flavWalkinAvail = flavor === 'spicy' ? stats.walkinSpicyAvailable : stats.walkinCheeseAvailable;
       if (qty > stats.walkinNoodlesAvailable) {
         warnings.push(`STOP! Only ${Math.max(0, stats.walkinNoodlesAvailable)} noodles safe for walk-ins (rest reserved for tickets)!`);
+      } else if (qty > flavWalkinAvail) {
+        warnings.push(`STOP! Only ${Math.max(0, flavWalkinAvail)} ${flavorLabel} bowls safe for walk-ins (rest reserved for ${flavorLabel} tickets)!`);
       }
       if (set === 'set2' && qty > stats.walkinColaAvailable) {
         warnings.push(`STOP! Only ${Math.max(0, stats.walkinColaAvailable)} Cola safe for walk-ins (rest reserved for Set 2 tickets)!`);
@@ -898,8 +957,12 @@
 
     const stats = computeStats();
     const walkinAllLocked = source === 'walkin' && stats.walkinNoodlesAvailable <= 0 && !ui.overrideWalkinLock;
+    const walkinFlavLocked =
+      source === 'walkin' &&
+      (flavor === 'spicy' ? stats.walkinSpicyAvailable <= 0 : stats.walkinCheeseAvailable <= 0) &&
+      !ui.overrideWalkinLock;
     const walkinSet2Locked = source === 'walkin' && set === 'set2' && stats.walkinColaAvailable <= 0 && !ui.overrideWalkinLock;
-    if (walkinAllLocked || walkinSet2Locked) {
+    if (walkinAllLocked || walkinFlavLocked || walkinSet2Locked) {
       playStopAlertSound();
       showToast('Walk-in locked! Save remaining stock for ticket buyers.', 'error');
       return;
@@ -1058,7 +1121,15 @@
     }
 
     if (stats.physicalSpicy <= 0) { msgs.push('🌶️ Spicy OUT!'); isDanger = true; }
+    else if (stats.walkinNoodlesAvailable > 0 && stats.walkinSpicyAvailable <= 0) {
+      msgs.push(`🌶️ STOP WALK-IN SPICY (reserved: ${stats.reservedSpicy})`);
+      isDanger = true;
+    }
     if (stats.physicalCheese <= 0) { msgs.push('🧀 Cheese OUT!'); isDanger = true; }
+    else if (stats.walkinNoodlesAvailable > 0 && stats.walkinCheeseAvailable <= 0) {
+      msgs.push(`🧀 STOP WALK-IN CHEESE (reserved: ${stats.reservedCheese})`);
+      isDanger = true;
+    }
 
     if (msgs.length === 0) {
       bar.classList.add('hidden');
@@ -1131,7 +1202,7 @@
     document.getElementById('tkSet2Left').textContent = stats.unredeemedSet2;
     document.getElementById('tkSet2DoneSub').textContent = `${stats.redeemedSet2} / ${state.settings.ticketsSet2} done`;
     document.getElementById('tkTotalLeft').textContent = stats.unredeemedTotal;
-    document.getElementById('tkTotalDoneSub').textContent = `${stats.ticketNoodlesSold} redeemed`;
+    document.getElementById('tkTotalDoneSub').textContent = `🌶️ ${stats.unredeemedSpicy} · 🧀 ${stats.unredeemedCheese} left`;
     document.getElementById('tkPhysicalNoodles').textContent = stats.physicalNoodles;
     document.getElementById('tkFlavorSub').textContent = `🌶️ ${stats.physicalSpicy} · 🧀 ${stats.physicalCheese} · 🥤 ${stats.physicalCola}`;
 
@@ -1162,7 +1233,9 @@
     nCard.classList.toggle('is-out', stats.walkinNoodlesAvailable <= 0);
     nCard.classList.toggle('is-low', stats.walkinNoodlesAvailable > 0 && stats.walkinNoodlesAvailable <= low);
     document.getElementById('wkCanSellNoodlesSub').textContent =
-      stats.walkinNoodlesAvailable <= 0 ? 'STOP WALK-INS!' : 'Safe to sell now';
+      stats.walkinNoodlesAvailable <= 0
+        ? 'STOP WALK-INS!'
+        : `🌶️ ${Math.max(0, stats.walkinSpicyAvailable)} · 🧀 ${Math.max(0, stats.walkinCheeseAvailable)} safe`;
 
     const cCard = document.getElementById('wkColaCard');
     document.getElementById('wkCanSellCola').textContent = stats.walkinColaAvailable;
@@ -1186,28 +1259,35 @@
 
     const allLocked = stats.walkinNoodlesAvailable <= 0;
     const colaLocked = stats.walkinColaAvailable <= 0;
-    const showBanner = allLocked || colaLocked;
+    const spicyLocked = stats.walkinSpicyAvailable <= 0;
+    const cheeseLocked = stats.walkinCheeseAvailable <= 0;
+    const showBanner = allLocked || colaLocked || spicyLocked || cheeseLocked;
 
     document.getElementById('walkinCard').classList.toggle('is-locked', allLocked && !ui.overrideWalkinLock);
     document.getElementById('walkinLockBanner').classList.toggle('hidden', !showBanner);
 
     if (showBanner) {
-      document.getElementById('walkinLockTitle').textContent = allLocked
-        ? '🛑 STOP WALK-INS — TICKETS ONLY!'
-        : '🥤 COLA RESERVED — NO WALK-IN SET 2';
-      document.getElementById('walkinLockMsg').textContent = allLocked
-        ? `Noodles left (${stats.physicalNoodles}) ≤ tickets left (${stats.reservedNoodles}).`
-        : `Cola left (${stats.physicalCola}) ≤ Set 2 tickets left (${stats.reservedCola}). Set 1 still OK.`;
+      const reasons = [];
+      if (allLocked) {
+        document.getElementById('walkinLockTitle').textContent = '🛑 STOP WALK-INS — TICKETS ONLY!';
+        reasons.push(`Noodles left (${stats.physicalNoodles}) ≤ tickets left (${stats.reservedNoodles}).`);
+      } else {
+        document.getElementById('walkinLockTitle').textContent = '⚠️ SOME WALK-INS LOCKED — TICKETS RESERVED';
+        if (spicyLocked) reasons.push(`Spicy left (${stats.physicalSpicy}) ≤ Spicy tickets left (${stats.reservedSpicy}).`);
+        if (cheeseLocked) reasons.push(`Cheese left (${stats.physicalCheese}) ≤ Cheese tickets left (${stats.reservedCheese}).`);
+        if (colaLocked) reasons.push(`Cola left (${stats.physicalCola}) ≤ Set 2 tickets left (${stats.reservedCola}).`);
+      }
+      document.getElementById('walkinLockMsg').textContent = reasons.join(' ');
       document.getElementById('toggleOverrideBtn').textContent = ui.overrideWalkinLock ? 'Lock Again' : 'Unlock Override';
     }
 
     ['set1', 'set2'].forEach((set) => {
       ['spicy', 'cheese'].forEach((flavor) => {
-        const phys = flavor === 'spicy' ? stats.physicalSpicy : stats.physicalCheese;
+        const flavWalkin = flavor === 'spicy' ? stats.walkinSpicyAvailable : stats.walkinCheeseAvailable;
         const maxSell =
           set === 'set2'
-            ? Math.min(phys, stats.walkinNoodlesAvailable, stats.walkinColaAvailable)
-            : Math.min(phys, stats.walkinNoodlesAvailable);
+            ? Math.min(flavWalkin, stats.walkinNoodlesAvailable, stats.walkinColaAvailable)
+            : Math.min(flavWalkin, stats.walkinNoodlesAvailable);
         document.getElementById(`meta-walkin-${set}-${flavor}`).textContent = `${stats.combos[`walkin-${set}-${flavor}`]} sold`;
         document.getElementById(`stk-walkin-${set}-${flavor}`).textContent = maxSell <= 0 ? 'STOP / 0' : `Can sell: ${maxSell}`;
       });
@@ -1220,7 +1300,8 @@
       const phys = flavor === 'spicy' ? stats.physicalSpicy : stats.physicalCheese;
       btn.classList.toggle('is-out-stock', phys <= 0);
       if (src === 'walkin') {
-        const blocked = !ui.overrideWalkinLock && (allLocked || (set === 'set2' && colaLocked));
+        const flavBlocked = flavor === 'spicy' ? spicyLocked : cheeseLocked;
+        const blocked = !ui.overrideWalkinLock && (allLocked || flavBlocked || (set === 'set2' && colaLocked));
         btn.disabled = blocked;
         btn.classList.toggle('is-blocked', blocked);
       } else {
@@ -1264,6 +1345,33 @@
     cBadge.textContent = stats.walkinColaAvailable <= 0 ? 'Reserved' : stats.walkinColaAvailable <= low ? 'Running Low' : 'Safe to Sell';
     cBar.className = 'progress-fill' + (stats.walkinColaAvailable <= 0 ? ' out' : stats.walkinColaAvailable <= low ? ' low' : '');
 
+    // Per-flavor walk-in availability cards
+    const sBox = document.getElementById('availSpicyBox');
+    const sBadge = document.getElementById('availSpicyBadge');
+    const sBar = document.getElementById('availSpicyBar');
+    document.getElementById('availSpicyVal').textContent = stats.walkinSpicyAvailable;
+    document.getElementById('availSpicyFormula').textContent = `${stats.physicalSpicy} physical left − ${stats.reservedSpicy} Spicy tickets left`;
+    const sPool = Math.max(1, stats.totalSpicy - state.settings.ticketsSpicy);
+    sBar.style.width = `${Math.max(0, Math.min(100, (stats.walkinSpicyAvailable / sPool) * 100))}%`;
+    sBox.classList.toggle('is-out', stats.walkinSpicyAvailable <= 0);
+    sBox.classList.toggle('is-low', stats.walkinSpicyAvailable > 0 && stats.walkinSpicyAvailable <= low);
+    sBadge.className = 'status-badge' + (stats.walkinSpicyAvailable <= 0 ? ' out' : stats.walkinSpicyAvailable <= low ? ' low' : '');
+    sBadge.textContent = stats.walkinSpicyAvailable <= 0 ? 'STOP Spicy' : stats.walkinSpicyAvailable <= low ? 'Running Low' : 'Safe to Sell';
+    sBar.className = 'progress-fill' + (stats.walkinSpicyAvailable <= 0 ? ' out' : stats.walkinSpicyAvailable <= low ? ' low' : '');
+
+    const chBox = document.getElementById('availCheeseBox');
+    const chBadge = document.getElementById('availCheeseBadge');
+    const chBar = document.getElementById('availCheeseBar');
+    document.getElementById('availCheeseVal').textContent = stats.walkinCheeseAvailable;
+    document.getElementById('availCheeseFormula').textContent = `${stats.physicalCheese} physical left − ${stats.reservedCheese} Cheese tickets left`;
+    const chPool = Math.max(1, stats.totalCheese - state.settings.ticketsCheese);
+    chBar.style.width = `${Math.max(0, Math.min(100, (stats.walkinCheeseAvailable / chPool) * 100))}%`;
+    chBox.classList.toggle('is-out', stats.walkinCheeseAvailable <= 0);
+    chBox.classList.toggle('is-low', stats.walkinCheeseAvailable > 0 && stats.walkinCheeseAvailable <= low);
+    chBadge.className = 'status-badge' + (stats.walkinCheeseAvailable <= 0 ? ' out' : stats.walkinCheeseAvailable <= low ? ' low' : '');
+    chBadge.textContent = stats.walkinCheeseAvailable <= 0 ? 'STOP Cheese' : stats.walkinCheeseAvailable <= low ? 'Running Low' : 'Safe to Sell';
+    chBar.className = 'progress-fill' + (stats.walkinCheeseAvailable <= 0 ? ' out' : stats.walkinCheeseAvailable <= low ? ' low' : '');
+
     document.getElementById('statSpicyLeft').textContent = stats.physicalSpicy;
     document.getElementById('statSpicyMeta').textContent = `Total: ${stats.totalSpicy} (+${stats.restockSpicy}) · Used: ${stats.usedSpicy}`;
     document.getElementById('barSpicy').style.width = `${Math.max(0, Math.min(100, (stats.physicalSpicy / Math.max(1, stats.totalSpicy)) * 100))}%`;
@@ -1285,6 +1393,16 @@
     document.getElementById('tsSet2Count').textContent = `${stats.redeemedSet2} / ${t2} done`;
     document.getElementById('tsSet2Bar').style.width = `${Math.max(0, Math.min(100, (stats.redeemedSet2 / Math.max(1, t2)) * 100))}%`;
     document.getElementById('tsSet2Left').textContent = `${stats.unredeemedSet2} left to come`;
+
+    const tSp = state.settings.ticketsSpicy;
+    const tCh = state.settings.ticketsCheese;
+    document.getElementById('tsSpicyCount').textContent = `${stats.redeemedSpicy} / ${tSp} done`;
+    document.getElementById('tsSpicyBar').style.width = `${Math.max(0, Math.min(100, (stats.redeemedSpicy / Math.max(1, tSp)) * 100))}%`;
+    document.getElementById('tsSpicyLeft').textContent = `${stats.unredeemedSpicy} left to come`;
+
+    document.getElementById('tsCheeseCount').textContent = `${stats.redeemedCheese} / ${tCh} done`;
+    document.getElementById('tsCheeseBar').style.width = `${Math.max(0, Math.min(100, (stats.redeemedCheese / Math.max(1, tCh)) * 100))}%`;
+    document.getElementById('tsCheeseLeft').textContent = `${stats.unredeemedCheese} left to come`;
 
     document.getElementById('tsTotalSoldBreakdown').textContent = `${stats.ticketNoodlesSold} Ticket · ${stats.walkinNoodlesSold} Walk-in`;
     document.getElementById('tsFlavorSplit').textContent = `Spicy: ${stats.usedSpicy} · Cheese: ${stats.usedCheese} · Cola used: ${stats.usedCola}`;
@@ -1404,6 +1522,8 @@
     document.getElementById('initCola').value = s.initCola;
     document.getElementById('ticketsSet1').value = s.ticketsSet1;
     document.getElementById('ticketsSet2').value = s.ticketsSet2;
+    document.getElementById('ticketsSpicy').value = s.ticketsSpicy;
+    document.getElementById('ticketsCheese').value = s.ticketsCheese;
     document.getElementById('priceSet1').value = s.priceSet1;
     document.getElementById('priceSet2').value = s.priceSet2;
     document.getElementById('lowThreshold').value = s.lowThreshold;
@@ -1418,17 +1538,22 @@
     const initCola = safeInt(document.getElementById('initCola').value, 0);
     const t1 = safeInt(document.getElementById('ticketsSet1').value, 0);
     const t2 = safeInt(document.getElementById('ticketsSet2').value, 0);
-    const rN = state.restocks.reduce((sum, r) => sum + r.spicy + r.cheese, 0);
+    const tSp = safeInt(document.getElementById('ticketsSpicy').value, 0);
+    const tCh = safeInt(document.getElementById('ticketsCheese').value, 0);
+    const rSp = state.restocks.reduce((sum, r) => sum + r.spicy, 0);
+    const rCh = state.restocks.reduce((sum, r) => sum + r.cheese, 0);
     const rC = state.restocks.reduce((sum, r) => sum + r.cola, 0);
-    const wn = initSpicy + initCheese + rN - (t1 + t2);
+    const wn = initSpicy + initCheese + rSp + rCh - (t1 + t2);
+    const wsp = initSpicy + rSp - tSp;
+    const wch = initCheese + rCh - tCh;
     const wc = initCola + rC - t2;
 
     const preview = document.getElementById('setupPreview');
-    preview.classList.toggle('is-bad', wn <= 0 || wc <= 0);
+    preview.classList.toggle('is-bad', wn <= 0 || wc <= 0 || wsp <= 0 || wch <= 0);
     preview.textContent =
       wn <= 0
-        ? `⚠️ After reserving ${t1 + t2} tickets, walk-in pool is ${wn} noodles (Tickets only!).`
-        : `Safe to sell to walk-ins: ${wn} Noodles, ${wc} Cola.`;
+        ? `⚠️ After reserving ${t1 + t2} tickets, walk-in pool is ${wn} noodles (🌶️ ${wsp} · 🧀 ${wch} — Tickets only!).`
+        : `Safe for walk-ins: ${wn} Noodles (🌶️ ${wsp} Spicy · 🧀 ${wch} Cheese), ${wc} Cola.`;
   }
 
   async function pushSettingsToSupabase() {
@@ -1443,6 +1568,8 @@
         init_cola: s.initCola,
         tickets_set1: s.ticketsSet1,
         tickets_set2: s.ticketsSet2,
+        tickets_spicy: s.ticketsSpicy,
+        tickets_cheese: s.ticketsCheese,
         price_set1: s.priceSet1,
         price_set2: s.priceSet2,
         upgrade_cola_price: s.upgradeColaPrice,
@@ -1468,6 +1595,8 @@
     state.settings.initCola = safeInt(document.getElementById('initCola').value, 0);
     state.settings.ticketsSet1 = safeInt(document.getElementById('ticketsSet1').value, 0);
     state.settings.ticketsSet2 = safeInt(document.getElementById('ticketsSet2').value, 0);
+    state.settings.ticketsSpicy = safeInt(document.getElementById('ticketsSpicy').value, 0);
+    state.settings.ticketsCheese = safeInt(document.getElementById('ticketsCheese').value, 0);
     state.settings.priceSet1 = safeInt(document.getElementById('priceSet1').value, 0);
     state.settings.priceSet2 = safeInt(document.getElementById('priceSet2').value, 0);
     state.settings.lowThreshold = safeInt(document.getElementById('lowThreshold').value, 10, 1);
@@ -1721,14 +1850,17 @@
       });
     });
 
-    // Walk-in payment toggle (clicking KPay pops up the QR overlay)
+    // Walk-in payment toggle (clicking KPay or Wave pops up its QR overlay)
+    function showPaymentQrModal(method) {
+      if (method === 'kpay') openModal('kpayModal');
+      else if (method === 'wave') openModal('waveModal');
+    }
+
     document.querySelectorAll('#quickPayToggle .pay-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         ui.quickPayment = btn.dataset.qpay;
         renderWalkinTab(computeStats());
-        if (btn.dataset.qpay === 'kpay') {
-          openModal('kpayModal');
-        }
+        showPaymentQrModal(btn.dataset.qpay);
       });
     });
 
@@ -1749,6 +1881,9 @@
     });
     document.getElementById('tkSetSelect').addEventListener('change', () => renderTicketTab(computeStats()));
     document.getElementById('tkUpgradeColaCheck').addEventListener('change', () => renderTicketTab(computeStats()));
+    document.getElementById('tkPaySelect').addEventListener('change', (e) => {
+      showPaymentQrModal(e.target.value);
+    });
     document.getElementById('ticketDetailForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const set = document.getElementById('tkSetSelect').value === 'set2' ? 'set2' : 'set1';
@@ -1806,7 +1941,7 @@
     });
 
     // Setup & Restock forms
-    ['initSpicy', 'initCheese', 'initCola', 'ticketsSet1', 'ticketsSet2'].forEach((id) => {
+    ['initSpicy', 'initCheese', 'initCola', 'ticketsSet1', 'ticketsSet2', 'ticketsSpicy', 'ticketsCheese'].forEach((id) => {
       document.getElementById(id).addEventListener('input', updateSetupPreview);
     });
     document.getElementById('setupForm').addEventListener('submit', handleSaveSetup);
