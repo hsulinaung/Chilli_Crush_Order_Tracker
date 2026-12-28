@@ -171,14 +171,16 @@
 
   // Optional Supabase client (configured in supabase-config.js)
   const sbConfig = window.SUPABASE_CONFIG || {};
+  const sbUrl = String(sbConfig.url || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+  const sbKey = String(sbConfig.anonKey || '').trim();
   const supabaseConfigured = Boolean(
-    sbConfig.url &&
-    sbConfig.anonKey &&
+    sbUrl &&
+    sbKey &&
     window.supabase &&
     typeof window.supabase.createClient === 'function'
   );
   const supabaseClient = supabaseConfigured
-    ? window.supabase.createClient(sbConfig.url, sbConfig.anonKey)
+    ? window.supabase.createClient(sbUrl, sbKey)
     : null;
   // Status: 'local' | 'syncing' | 'synced' | 'error'
   let syncStatus = supabaseConfigured ? 'syncing' : 'local';
