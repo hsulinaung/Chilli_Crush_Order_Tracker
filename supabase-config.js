@@ -3,6 +3,6 @@
 //
 // Leave these blank if you only want to run in local browser-only mode.
 window.SUPABASE_CONFIG = {
-  url: '',
-  anonKey: '',
+  url: 'https://hvrysnbzksyjmxkwfsph.supabase.co/rest/v1/',
+  anonKey: 'sb_publishable_h3ylUCzG5zOORyuodA2UwA_KAXjUdpQ',
 };
