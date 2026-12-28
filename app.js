@@ -1652,6 +1652,7 @@
     document.getElementById('sideUserBtn').addEventListener('click', openUserModal);
     document.getElementById('topbarUserBtn').addEventListener('click', openUserModal);
     document.getElementById('openPosterBtn').addEventListener('click', () => { closeSidebar(); openModal('posterModal'); });
+    document.getElementById('openTicketPreviewBtn').addEventListener('click', () => openModal('ticketModal'));
     document.getElementById('openSetupBtn').addEventListener('click', openSetupModal);
     document.getElementById('dashSetupBtn').addEventListener('click', openSetupModal);
     document.getElementById('sideRestockBtn').addEventListener('click', () => { closeSidebar(); openModal('restockModal'); });
@@ -1720,11 +1721,14 @@
       });
     });
 
-    // Walk-in payment toggle
+    // Walk-in payment toggle (clicking KPay pops up the QR overlay)
     document.querySelectorAll('#quickPayToggle .pay-pill').forEach((btn) => {
       btn.addEventListener('click', () => {
         ui.quickPayment = btn.dataset.qpay;
         renderWalkinTab(computeStats());
+        if (btn.dataset.qpay === 'kpay') {
+          openModal('kpayModal');
+        }
       });
     });
 

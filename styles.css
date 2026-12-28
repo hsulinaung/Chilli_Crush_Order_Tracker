@@ -514,6 +514,81 @@ button, a, label, input, select {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
+.pay-pill[data-qpay="kpay"].active {
+  background: #0b57a4;
+  color: #fff;
+}
+
+/* Ticket Visual Banner (clearly distinguishes Ticket from Walk-in) */
+.ticket-hero-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  background: linear-gradient(135deg, #fff1f5 0%, #eef2ff 100%);
+  border: 2px dashed #e11d48;
+  border-radius: var(--radius-lg);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  cursor: pointer;
+  color: var(--ink);
+  box-shadow: var(--shadow-xs);
+  transition: transform 0.1s ease, box-shadow 0.15s ease;
+}
+
+.ticket-hero-banner:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
+}
+
+.ticket-hero-img {
+  width: 170px;
+  height: auto;
+  border-radius: 10px;
+  border: 1.5px solid #fff;
+  box-shadow: 0 3px 10px rgba(225, 29, 72, 0.18);
+  flex-shrink: 0;
+  display: block;
+}
+
+.ticket-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ticket-hero-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  background: #4338ca;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.ticket-hero-copy strong {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.ticket-hero-copy small {
+  font-size: 0.74rem;
+  color: var(--ink-3);
+}
+
+.ticket-panel-accent {
+  border-style: dashed;
+  border-width: 2px;
+  border-color: var(--ticket-border);
+}
+
 /* Walk-in Lock Banner */
 .walkin-lock-banner {
   background: var(--danger-tint);
@@ -836,6 +911,59 @@ button, a, label, input, select {
 
 .modal-sm { max-width: 400px; }
 .modal-poster { max-width: 720px; }
+.modal-kpay { max-width: 420px; padding: 14px; text-align: center; }
+
+.kpay-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.kpay-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.kpay-back-btn:hover {
+  background: var(--chili-tint);
+  border-color: var(--chili-border);
+  color: var(--chili);
+}
+
+.kpay-modal-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+
+.kpay-full-img {
+  width: auto;
+  max-width: 100%;
+  max-height: 70dvh;
+  height: auto;
+  border-radius: 14px;
+  display: block;
+  margin: 0 auto;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+}
+
+.kpay-modal-hint {
+  margin: 10px 0 2px;
+  font-size: 0.76rem;
+  color: var(--ink-3);
+}
 
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .modal-header h2 { margin: 0; font-size: 1.08rem; font-weight: 800; letter-spacing: -0.02em; }
@@ -1086,6 +1214,9 @@ button, a, label, input, select {
   .modal-backdrop { padding: 10px; align-items: flex-end; }
   .modal { max-height: 92dvh; padding: 18px 15px calc(18px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 14px 14px; }
   .modal-stop { align-self: center; margin: auto 0; border-radius: 20px; }
+  .modal-kpay { align-self: center; margin: auto 0; border-radius: 20px; }
+  .ticket-hero-banner { flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px; }
+  .ticket-hero-img { width: 100%; max-width: 340px; }
   .modal-footer { flex-direction: column-reverse; }
   .modal-footer .btn { width: 100%; min-height: 44px; }
   .user-list { grid-template-columns: 1fr; }

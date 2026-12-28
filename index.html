@@ -120,6 +120,15 @@
       <main class="content">
         <!-- TAB 1: TICKET BUYERS -->
         <section class="tab-panel active" id="tab-ticket" role="tabpanel">
+          <button type="button" class="ticket-hero-banner" id="openTicketPreviewBtn" title="Tap to view full ticket">
+            <img src="assets/ticket.jpg" alt="Chili Crush Pre-paid Ticket" class="ticket-hero-img" />
+            <div class="ticket-hero-copy">
+              <span class="ticket-hero-badge">🎟️ PRE-PAID TICKET TAB</span>
+              <strong>Collect Paper Ticket — Do NOT Charge Cash</strong>
+              <small>Tap ticket image to view full size</small>
+            </div>
+          </button>
+
           <div class="kpi-row four">
             <div class="kpi-card">
               <span class="kpi-label">Set 1 Left</span>
@@ -737,6 +746,35 @@
           <button type="submit" class="btn btn-primary">Add to Stock</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL: KPay QR Overlay -->
+  <div class="modal-backdrop hidden" id="kpayModal" role="dialog" aria-modal="true" aria-labelledby="kpayModalTitle">
+    <div class="modal modal-kpay">
+      <div class="kpay-modal-top">
+        <button type="button" class="kpay-back-btn" data-close="kpayModal" aria-label="Back to Walk-in Sales">
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <h2 id="kpayModalTitle" class="kpay-modal-title">KBZPay QR</h2>
+      </div>
+      <img src="assets/kpay.jpg" alt="KBZPay QR Code" class="kpay-full-img" />
+      <p class="kpay-modal-hint">Tap anywhere outside or press <strong>← Back</strong> to close</p>
+    </div>
+  </div>
+
+  <!-- MODAL: Ticket Preview -->
+  <div class="modal-backdrop hidden" id="ticketModal" role="dialog" aria-modal="true" aria-label="Chili Crush Ticket Preview">
+    <div class="modal modal-poster">
+      <div class="kpay-modal-top">
+        <button type="button" class="kpay-back-btn" data-close="ticketModal" aria-label="Back">
+          <span aria-hidden="true">←</span>
+          <span>Back</span>
+        </button>
+        <h2 class="kpay-modal-title">Pre-paid Ticket</h2>
+      </div>
+      <img src="assets/ticket.jpg" alt="Chili Crush Fun Fair Pre-paid Ticket" class="poster-full" />
     </div>
   </div>
 
